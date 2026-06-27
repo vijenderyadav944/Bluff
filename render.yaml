@@ -1,0 +1,13 @@
+# Render.com Blueprint — one-click deploy for the Bluff game.
+# Push this repo to GitHub, then on Render: New + → Blueprint → pick the repo.
+# Render injects a PORT env var, which server.js already reads.
+services:
+  - type: web
+    name: bluff
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: "20"

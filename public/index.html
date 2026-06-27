@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0a2e22" />
+  <title>BLUFF — the straight-faced card game</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700;900&family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body data-screen="home">
+
+  <!-- ambient felt vignette + fanned-card motif live in CSS on <body> -->
+
+  <!-- =====================  HOME  ===================== -->
+  <main class="screen screen--home" id="screen-home">
+    <div class="home-card">
+      <p class="eyebrow">A game of nerve &amp; deception</p>
+      <h1 class="wordmark">BLUFF</h1>
+      <p class="tagline">Lay your cards down. Lie with a straight face. Try not to get caught.</p>
+
+      <div class="home-panels">
+        <!-- Create -->
+        <section class="panel">
+          <h2 class="panel__title">Open a table</h2>
+          <label class="field">
+            <span>Your name</span>
+            <input id="create-name" type="text" maxlength="16" placeholder="e.g. Vijender" autocomplete="off" />
+          </label>
+          <span class="field-label">Deck size</span>
+          <div class="seg" role="radiogroup" aria-label="Deck size">
+            <button class="seg__btn is-active" data-deck="52" role="radio" aria-checked="true">
+              <strong>52</strong><small>1 deck</small>
+            </button>
+            <button class="seg__btn" data-deck="104" role="radio" aria-checked="false">
+              <strong>104</strong><small>2 decks</small>
+            </button>
+          </div>
+          <button class="btn btn--brass" id="btn-create">Deal me in →</button>
+        </section>
+
+        <div class="panel-divider"><span>or</span></div>
+
+        <!-- Join -->
+        <section class="panel">
+          <h2 class="panel__title">Pull up a chair</h2>
+          <label class="field">
+            <span>Your name</span>
+            <input id="join-name" type="text" maxlength="16" placeholder="e.g. Sam" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>Room code</span>
+            <input id="join-code" type="text" maxlength="4" placeholder="ABCD" autocomplete="off" class="mono code-input" />
+          </label>
+          <button class="btn btn--ghost" id="btn-join">Join table</button>
+        </section>
+      </div>
+    </div>
+    <footer class="credit">Made by <strong>Vijender</strong> · ♠ ♥ ♦ ♣</footer>
+  </main>
+
+  <!-- =====================  LOBBY  ===================== -->
+  <main class="screen screen--lobby" id="screen-lobby" hidden>
+    <div class="lobby-card">
+      <p class="eyebrow">Waiting room</p>
+      <h2 class="lobby-title">The table is being set</h2>
+
+      <div class="roomcode-block">
+        <span class="field-label">Room code — share it</span>
+        <div class="roomcode-row">
+          <span class="roomcode mono" id="lobby-code">----</span>
+          <button class="btn btn--small" id="btn-copy-code">Copy code</button>
+          <button class="btn btn--small btn--ghost" id="btn-copy-link">Copy invite link</button>
+        </div>
+        <span class="copy-hint" id="copy-hint"></span>
+      </div>
+
+      <div class="seats" id="lobby-seats"><!-- seats injected --></div>
+
+      <p class="lobby-meta">
+        Deck: <strong id="lobby-deck">52 cards</strong> ·
+        <span id="lobby-count">1</span>/6 seated · need 3–6 to start
+      </p>
+
+      <div class="lobby-actions">
+        <button class="btn btn--brass" id="btn-start" disabled>Start game</button>
+        <button class="btn btn--ghost btn--small" id="btn-leave">Leave</button>
+      </div>
+      <p class="host-note" id="host-note"></p>
+    </div>
+    <footer class="credit">Made by <strong>Vijender</strong></footer>
+  </main>
+
+  <!-- =====================  GAME TABLE  ===================== -->
+  <main class="screen screen--game" id="screen-game" hidden>
+    <div class="table-wrap">
+      <!-- top bar -->
+      <header class="topbar">
+        <span class="topbar__brand">BLUFF</span>
+        <span class="topbar__room mono" id="game-room">----</span>
+        <button class="btn btn--small btn--ghost" id="btn-log-toggle">Log</button>
+      </header>
+
+      <!-- shown when a player has left mid-game: host can wait or remove them -->
+      <div class="host-pause" id="host-pause" hidden></div>
+
+      <!-- the felt table -->
+      <section class="felt">
+        <div class="opponents" id="opponents"><!-- opponent seats injected --></div>
+
+        <!-- centre: pile + declared rank -->
+        <div class="center">
+          <div class="pile" id="pile" aria-live="polite">
+            <div class="pile__stack" id="pile-stack"></div>
+            <div class="pile__count mono" id="pile-count">0</div>
+          </div>
+          <div class="claim" id="claim">
+            <span class="claim__label" id="claim-label">No round in play</span>
+          </div>
+          <p class="turn-banner" id="turn-banner">—</p>
+        </div>
+      </section>
+
+      <!-- player's own area -->
+      <section class="me">
+        <div class="me__bar">
+          <span class="me__name" id="me-name">You</span>
+          <span class="me__count mono"><span id="me-cardcount">0</span> cards</span>
+          <span class="selected-pill" id="selected-pill" hidden>0 selected</span>
+        </div>
+
+        <div class="hand-tools">
+          <span class="hand-tools__label">Arrange</span>
+          <div class="seg seg--mini" id="sort-seg" role="group" aria-label="Sort your hand">
+            <button class="seg__btn is-active" data-sort="rank">By rank</button>
+            <button class="seg__btn" data-sort="count">By matches</button>
+            <button class="seg__btn" data-sort="dealt">As dealt</button>
+          </div>
+        </div>
+
+        <div class="hand" id="hand"><!-- own cards injected --></div>
+
+        <div class="controls">
+          <label class="rank-select">
+            <span>Declare</span>
+            <select id="rank-select" disabled></select>
+          </label>
+          <button class="btn btn--brass" id="btn-play" disabled>Play selected</button>
+          <button class="btn btn--ghost" id="btn-pass" disabled>Pass</button>
+          <button class="btn btn--ruby" id="btn-bluff" disabled>Call Bluff!</button>
+        </div>
+
+        <p class="table-credit">BLUFF — made by <strong>Vijender</strong></p>
+      </section>
+    </div>
+
+    <!-- game log drawer -->
+    <aside class="logpanel" id="logpanel">
+      <div class="logpanel__head">
+        <h3>Table log</h3>
+        <button class="btn btn--small btn--ghost" id="btn-log-close">Close</button>
+      </div>
+      <div class="logpanel__body mono" id="log-body"></div>
+    </aside>
+  </main>
+
+  <!-- =====================  BLUFF REVEAL OVERLAY  ===================== -->
+  <div class="overlay" id="reveal-overlay" hidden>
+    <div class="reveal">
+      <p class="reveal__head" id="reveal-head"></p>
+      <div class="reveal__cards" id="reveal-cards"></div>
+      <p class="reveal__verdict" id="reveal-verdict"></p>
+      <p class="reveal__penalty" id="reveal-penalty"></p>
+    </div>
+  </div>
+
+  <!-- ============  PILE PICKUP (only the collector sees this)  ============ -->
+  <div class="overlay overlay--pickup" id="pickup-overlay" hidden>
+    <div class="pickup">
+      <button class="pickup__close" id="pickup-close" aria-label="Close and keep your cards">✕</button>
+      <p class="pickup__head" id="pickup-head"></p>
+
+      <div class="pickup__section">
+        <span class="pickup__label" id="pickup-top-label">The cards that were checked</span>
+        <div class="pickup__cards" id="pickup-top"></div>
+      </div>
+
+      <div class="pickup__section" id="pickup-rest-section">
+        <span class="pickup__label">The rest of the pile you picked up</span>
+        <div class="pickup__cards" id="pickup-bottom"></div>
+      </div>
+
+      <p class="pickup__note">These cards are now in your hand. Close when you're ready.</p>
+    </div>
+  </div>
+
+  <!-- =====================  GAME OVER OVERLAY  ===================== -->
+  <div class="overlay" id="over-overlay" hidden>
+    <div class="gameover">
+      <p class="eyebrow">Hand over</p>
+      <div class="trophy">🏆</div>
+      <h2 class="gameover__name" id="over-name">—</h2>
+      <p class="gameover__sub">emptied their hand and takes the table.</p>
+      <button class="btn btn--brass" id="btn-again" hidden>Back to lobby (host)</button>
+      <p class="gameover__wait" id="over-wait">Waiting for the host…</p>
+    </div>
+  </div>
+
+  <!-- toast for errors -->
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="client.js"></script>
+</body>
+</html>

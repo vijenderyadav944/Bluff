@@ -1,0 +1,20 @@
+{
+  "name": "bluff-card-game",
+  "version": "1.0.0",
+  "description": "Real-time multiplayer Bluff (Cheat / I Doubt It) card game. Made by Vijender.",
+  "main": "server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "author": "Vijender",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "socket.io": "^4.7.5"
+  }
+}
