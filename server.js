@@ -93,6 +93,7 @@ function rankLabel(rank) {
  *    id            : string  (short share code, e.g. "K7Q2")
  *    hostUid       : uid of the host
  *    deckSize      : 52 | 104
+ *    maxCardsPerPlay: 4 | 8 (number of cards of one rank)
  *    started       : bool   (false = still in lobby)
  *    finished      : bool   (true once someone has won)
  *    winnerName    : string | null
@@ -223,6 +224,7 @@ function emitState(room) {
       finished: room.finished,
       winnerName: room.winnerName || null,
       deckSize: room.deckSize,
+      maxCardsPerPlay: room.maxCardsPerPlay,
       hostId: room.hostUid,
       players: publicPlayers,
       currentTurnId: currentTurnUid,
@@ -342,7 +344,7 @@ function ensureHost(room) {
  *    createRoom { username, deckSize }      host creates a room
  *    joinRoom   { roomId, username }        join a lobby OR reconnect to a seat
  *    startGame  ()                          host deals & starts (3–6 players)
- *    playCards  { indices:[..], rank }      lay 1–4 cards (rank used when leading)
+ *    playCards  { indices:[..], rank }      lay 1–4 or 1–8 cards (rank used when leading)
  *    pass       ()                          decline to play this round
  *    callBluff  ()                          doubt the immediately-previous play
  *    backToLobby()                          host returns everyone to the lobby
@@ -374,6 +376,7 @@ io.on('connection', (socket) => {
       id: roomId,
       hostUid: uid,
       deckSize: size,
+      maxCardsPerPlay: size / RANKS.length,
       started: false,
       finished: false,
       winnerName: null,
@@ -460,7 +463,8 @@ io.on('connection', (socket) => {
     if (!Array.isArray(indices)) return fail('No cards selected.');
     const unique = [...new Set(indices.map(Number))];
     if (unique.length !== indices.length) return fail('Invalid card selection.');
-    if (unique.length < 1 || unique.length > 4) return fail('You must play between 1 and 4 cards.');
+    if (unique.length < 1 || unique.length > room.maxCardsPerPlay)
+      return fail(`You must play between 1 and ${room.maxCardsPerPlay} cards.`);
     if (unique.some((i) => i < 0 || i >= player.hand.length || !Number.isInteger(i)))
       return fail('Invalid card selection.');
 

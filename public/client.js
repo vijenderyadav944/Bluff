@@ -363,7 +363,7 @@ function renderGame() {
   }
 
   /* --- controls: enabled strictly when legal --------------------------- */
-  const canPlay = myTurn && selected.size >= 1 && selected.size <= 4;
+  const canPlay = myTurn && selected.size >= 1 && selected.size <= state.maxCardsPerPlay;
   const canPass = myTurn && !state.leading;
   const canBluff = myTurn && !state.leading && !!state.lastPlay && state.lastPlay.playerId !== myUid;
   $('btn-play').disabled = !canPlay;
@@ -378,7 +378,8 @@ function toggleSelect(i) {
   if (selected.has(i)) {
     selected.delete(i);
   } else {
-    if (selected.size >= 4) return toast('You can play at most 4 cards.');
+    if (selected.size >= state.maxCardsPerPlay)
+      return toast(`You can play at most ${state.maxCardsPerPlay} cards.`);
     selected.add(i);
   }
   renderGame();

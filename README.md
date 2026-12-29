@@ -83,7 +83,9 @@ Bluff/
 
 ## How a round works
 
-1. The leader lays 1–4 cards face down and **declares a rank**.
+Each play can contain 1–4 cards with one deck or 1–8 cards with two decks.
+
+1. The leader lays cards face down and **declares a rank**.
 2. Going clockwise, each player may **Play** more cards (claiming that rank —
    truthfully or not), **Pass**, or **Call Bluff** on the previous player.
 3. On a bluff call the cards flip: a liar picks up the whole pile; a wrong
