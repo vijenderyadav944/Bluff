@@ -328,7 +328,7 @@ function renderGame() {
   sortedHandIndices(you.hand).forEach((origIndex) => {
     const card = you.hand[origIndex];
     const el = cardEl(card, { button: true });
-    el.tabIndex = 0;
+    el.disabled = !myTurn;
     el.dataset.index = origIndex;
     if (selected.has(origIndex)) el.classList.add('is-selected');
     el.addEventListener('click', () => toggleSelect(origIndex));

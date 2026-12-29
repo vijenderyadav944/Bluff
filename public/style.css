@@ -652,7 +652,8 @@ input:focus, select:focus {
   color: var(--ink);
   user-select: none;
 }
-.card:hover { transform: translateY(-8px); box-shadow: 0 14px 22px -8px rgba(0, 0, 0, 0.7); }
+.hand .card:disabled { filter: brightness(0.6); cursor: default; }
+.card:enabled:hover { transform: translateY(-8px); box-shadow: 0 14px 22px -8px rgba(0, 0, 0, 0.7); }
 .card:focus-visible { outline: 3px solid var(--brass-bright); outline-offset: 2px; }
 .card.is-selected {
   transform: translateY(-18px);
