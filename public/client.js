@@ -14,6 +14,7 @@ let state = null;           // latest gameState payload from the server
 let selectedDeck = 52;      // home: chosen deck size
 let handSort = 'rank';      // how to arrange my own hand: rank | count | dealt
 const selected = new Set(); // ORIGINAL hand indices I've selected to play
+let drag = null;            // active pointer and selection mode for this hand
 
 const RED_SUITS = new Set(['♥', '♦']);
 const SUIT_ORDER = { '♠': 0, '♥': 1, '♦': 2, '♣': 3 };
@@ -323,6 +324,7 @@ function renderGame() {
   for (const idx of [...selected]) if (idx >= you.hand.length) selected.delete(idx);
 
   const hand = $('hand');
+  drag = null;
   hand.innerHTML = '';
   // render in the chosen sort order, but tag each card with its REAL index
   sortedHandIndices(you.hand).forEach((origIndex) => {
@@ -331,19 +333,13 @@ function renderGame() {
     el.disabled = !myTurn;
     el.dataset.index = origIndex;
     if (selected.has(origIndex)) el.classList.add('is-selected');
-    el.addEventListener('click', () => toggleSelect(origIndex));
-    el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleSelect(origIndex);
-      }
+    el.setAttribute('aria-pressed', selected.has(origIndex));
+    el.addEventListener('click', (e) => {
+      // Keyboard and assistive clicks have no pointerdown.
+      if (e.detail === 0) setCardSelected(el, !selected.has(origIndex));
     });
     hand.appendChild(el);
   });
-
-  const pill = $('selected-pill');
-  pill.hidden = selected.size === 0;
-  pill.textContent = `${selected.size} selected`;
 
   /* --- rank selector (only meaningful when leading) -------------------- */
   const sel = $('rank-select');
@@ -363,27 +359,71 @@ function renderGame() {
   }
 
   /* --- controls: enabled strictly when legal --------------------------- */
-  const canPlay = myTurn && selected.size >= 1 && selected.size <= state.maxCardsPerPlay;
+  updateSelectionControls();
   const canPass = myTurn && !state.leading;
   const canBluff = myTurn && !state.leading && !!state.lastPlay && state.lastPlay.playerId !== myUid;
-  $('btn-play').disabled = !canPlay;
   $('btn-pass').disabled = !canPass;
   $('btn-bluff').disabled = !canBluff;
 
   renderLog();
 }
 
-function toggleSelect(i) {
-  if (state.currentTurnId !== myUid) return toast('Hold on — not your turn yet.');
-  if (selected.has(i)) {
-    selected.delete(i);
-  } else {
-    if (selected.size >= state.maxCardsPerPlay)
-      return toast(`You can play at most ${state.maxCardsPerPlay} cards.`);
-    selected.add(i);
-  }
-  renderGame();
+function updateSelectionControls() {
+  const pill = $('selected-pill');
+  pill.hidden = selected.size === 0;
+  pill.textContent = `${selected.size} selected`;
+  $('btn-play').disabled = !state.you.isTurn || state.finished ||
+    selected.size === 0 || selected.size > state.maxCardsPerPlay;
 }
+
+// Keep the hand in place while dragging so focus and pointer capture survive.
+function setCardSelected(card, select) {
+  const i = Number(card.dataset.index);
+  if (card.disabled || selected.has(i) === select) return;
+  if (select) {
+    if (selected.size >= state.maxCardsPerPlay) {
+      if (!drag?.warned) toast(`You can play at most ${state.maxCardsPerPlay} cards.`);
+      if (drag) drag.warned = true;
+      return;
+    }
+    selected.add(i);
+  } else {
+    selected.delete(i);
+  }
+  card.classList.toggle('is-selected', select);
+  card.setAttribute('aria-pressed', select);
+  updateSelectionControls();
+}
+
+const handArea = $('hand');
+handArea.addEventListener('pointerdown', (e) => {
+  const card = e.target.closest('.card');
+  if (!card || card.disabled || drag || !e.isPrimary || e.button !== 0) return;
+  handArea.setPointerCapture(e.pointerId);
+  const select = !selected.has(Number(card.dataset.index));
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, select };
+  setCardSelected(card, select);
+});
+
+function sweepCards(e) {
+  if (drag?.id !== e.pointerId) return;
+  // Sample between events so fast swipes don't skip narrow cards.
+  const dx = e.clientX - drag.x;
+  const dy = e.clientY - drag.y;
+  const steps = Math.ceil(Math.hypot(dx, dy) / 16);
+  for (let n = 1; n <= steps; n++) {
+    const hit = document.elementFromPoint(drag.x + dx * n / steps, drag.y + dy * n / steps);
+    const card = hit?.closest('.card');
+    if (card && handArea.contains(card)) setCardSelected(card, drag.select);
+  }
+  drag.x = e.clientX;
+  drag.y = e.clientY;
+}
+handArea.addEventListener('pointermove', sweepCards);
+handArea.addEventListener('pointerup', sweepCards);
+handArea.addEventListener('lostpointercapture', (e) => {
+  if (drag?.id === e.pointerId) drag = null;
+});
 
 function renderLog() {
   const body = $('log-body');

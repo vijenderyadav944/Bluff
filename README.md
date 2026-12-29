@@ -84,6 +84,9 @@ Bluff/
 ## How a round works
 
 Each play can contain 1–4 cards with one deck or 1–8 cards with two decks.
+On your turn, tap individual cards or drag across several to select them.
+Start a drag on a selected card to deselect cards instead. Your hand dims
+while another player is taking their turn.
 
 1. The leader lays cards face down and **declares a rank**.
 2. Going clockwise, each player may **Play** more cards (claiming that rank —
