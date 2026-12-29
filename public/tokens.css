@@ -1,0 +1,22 @@
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.75rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.2rem; --text-xl: 1.44rem; --text-2xl: 1.728rem; --text-3xl: 2.074rem;
+  --text-display-s: 1.44rem; --text-display: 1.728rem; --text-section: 1.2rem; --text-title: 1rem; --text-lead: 1rem;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --ease-in: cubic-bezier(0.7, 0, 0.84, 0); --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 420ms;
+  --container: 1440px;
+  --color-paper: #100e15; --color-paper-2: #1f1b23; --color-paper-3: #342835;
+  --color-ink: #fff1d8; --color-ink-2: #e6d8c5; --color-muted: #c5b8b1;
+  --color-rule: #655044; --color-accent: #ffca73; --color-accent-ink: #251207;
+  --color-focus: #ffda87; --gold: #e7ae5b; --rust: #814114; --red: #b62b3b;
+  --flame: #ff7463; --dark: #08070e; --card: #fff7e7; --black: #211925;
+  --glass: rgb(18 15 23 / .94); --shadow: rgb(6 3 9 / .65); --shade: rgb(9 6 12 / .84);
+  --line: rgb(233 179 99 / .34); --light: rgb(255 225 173 / .1);
+  --clear: transparent; --panel: linear-gradient(150deg,#29212a,#15131d 70%);
+  --foil: linear-gradient(#fff1bd,#eab967 68%,#d49848);
+  --metal: linear-gradient(#ffda8d,#e4a54f);
+  --font-display: Cinzel, Georgia, serif; --font-body: 'Public Sans', Arial, sans-serif;
+  --suit: Georgia, 'Times New Roman', serif;
+  --radius-card: 7px;
+  --tracking-display: -0.02em;
+}

@@ -44,7 +44,9 @@ const io = new Server(server);
 app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => {
+const preview = process.env.BLUFF_PREVIEW === '1';
+if (preview) require('./preview')(io, PORT);
+server.listen(PORT, preview ? '127.0.0.1' : undefined, () => {
   console.log(`\n  ♠ ♥ ♦ ♣  BLUFF server running  →  http://localhost:${PORT}\n`);
 });
 
@@ -55,6 +57,15 @@ server.listen(PORT, () => {
 // 13 ranks, low-to-high is not important for Bluff (no trick-taking).
 const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const SUITS = ['♠', '♥', '♦', '♣'];
+
+const CHARACTERS = Array.from({ length: 13 }, (_, index) => index);
+const GESTURES = ['point', 'up', 'down', 'peace', 'finger'];
+
+function newSeat(uid, socketId, name, choice, players = []) {
+  const free = CHARACTERS.filter(id => !players.some(p => p.character === id));
+  const character = choice === undefined ? free[0] : free.includes(choice) ? choice : null;
+  return { uid, socketId, name, character, anger: 0, hand: [], connected: true, finished: false };
+}
 
 // A card is a small object: { rank: '9', suit: '♠' }.
 // With a 104-card (2-deck) game there will be duplicate cards — that is fine,
@@ -198,6 +209,8 @@ function emitState(room) {
   const publicPlayers = room.players.map((p) => ({
     id: p.uid,
     name: p.name,
+    character: p.character,
+    anger: p.anger,
     cardCount: p.hand.length, // count only — never the cards themselves
     connected: p.connected,
     finished: p.finished,
@@ -262,6 +275,7 @@ function dealCards(room) {
 
 function startGame(room) {
   dealCards(room);
+  for (const player of room.players) player.anger = 0;
   room.started = true;
   room.finished = false;
   room.winnerName = null;
@@ -365,7 +379,7 @@ io.on('connection', (socket) => {
   const fail = (message) => socket.emit('errorMsg', { message });
 
   /* ---- CREATE ROOM -------------------------------------------------------*/
-  socket.on('createRoom', ({ username, deckSize }) => {
+  socket.on('createRoom', ({ username, deckSize, character }) => {
     username = String(username || '').trim().slice(0, 16);
     if (!username) return fail('Please enter a username.');
     const size = Number(deckSize) === 104 ? 104 : 52;
@@ -381,7 +395,7 @@ io.on('connection', (socket) => {
       finished: false,
       winnerName: null,
       players: [
-        { uid, socketId: socket.id, name: username, hand: [], connected: true, finished: false },
+        newSeat(uid, socket.id, username, character),
       ],
       turnIndex: 0,
       currentRank: null,
@@ -398,7 +412,7 @@ io.on('connection', (socket) => {
   });
 
   /* ---- JOIN ROOM  (new player OR reconnecting player) -------------------*/
-  socket.on('joinRoom', ({ roomId, username }) => {
+  socket.on('joinRoom', ({ roomId, username, character }) => {
     roomId = String(roomId || '').trim().toUpperCase();
     username = String(username || '').trim().slice(0, 16);
     const room = rooms[roomId];
@@ -430,13 +444,40 @@ io.on('connection', (socket) => {
     if (room.players.length >= 6) return fail('This room is full (max 6 players).');
 
     const uid = crypto.randomUUID();
-    room.players.push({ uid, socketId: socket.id, name: username, hand: [], connected: true, finished: false });
+    room.players.push(newSeat(uid, socket.id, username, character, room.players));
     socket.join(roomId);
     socket.data.roomId = roomId;
     socket.emit('roomJoined', { roomId, youUid: uid });
     log(room, `${username} joined the table.`);
     notify(room, `${username} joined the table.`);
     emitState(room);
+  });
+
+  socket.on('chooseCharacter', (id) => {
+    const room = rooms[socket.data.roomId];
+    if (!room || room.started) return;
+    const player = getPlayerBySocket(room, socket.id);
+    if (!player) return;
+    if (id === null) {
+      player.character = null;
+      emitState(room);
+      return;
+    }
+    if (!CHARACTERS.includes(id) || id === player.character) return;
+    if (player.character !== null) return fail('Release your current character first.');
+    if (room.players.some(p => p.character === id)) return fail('That character is taken.');
+    player.character = id;
+    emitState(room);
+  });
+
+  socket.on('gesture', (data) => {
+    const room = rooms[socket.data.roomId];
+    if (!room?.started || room.finished || !GESTURES.includes(data?.kind)) return;
+    const player = getPlayerBySocket(room, socket.id);
+    if (!player || data.target === player.uid || !getPlayerByUid(room, data.target)?.connected) return;
+    if (Date.now() < socket.data.nextGesture) return;
+    socket.data.nextGesture = Date.now() + 1400;
+    io.to(room.id).emit('gesture', { sender: player.uid, target: data.target, kind: data.kind });
   });
 
   /* ---- START GAME (host only) -------------------------------------------*/
@@ -448,6 +489,7 @@ io.on('connection', (socket) => {
     if (room.started) return fail('The game is already running.');
     if (room.players.length < 3) return fail('Need at least 3 players to start.');
     if (room.players.length > 6) return fail('Max 6 players.');
+    if (room.players.some(p => p.character === null)) return fail('Everyone needs to choose a character.');
     startGame(room);
   });
 
@@ -491,6 +533,7 @@ io.on('connection', (socket) => {
 
     // ---- move them onto the centre pile (face down, server-only) --------
     room.pile.push(...playedCards);
+    io.to(room.id).emit('throwCards', { playerId: player.uid, count: playedCards.length, anger: player.anger });
     const emptiedHand = player.hand.length === 0;
 
     // Capture any PREVIOUS pending winner before we overwrite lastPlay. By
@@ -614,6 +657,10 @@ io.on('connection', (socket) => {
       );
     }
 
+    const winner = wasBluff ? challenger : accused;
+    penaltyPlayer.anger = Math.min(3, penaltyPlayer.anger + 1);
+    winner.anger = Math.max(0, winner.anger - 1);
+
     // PUBLIC reveal — sent to EVERYONE. Shows only the challenged cards (never
     // the rest of the pile) plus who must collect, so clients can flip the
     // checked cards and animate the pile flying to the collector's seat.
@@ -624,6 +671,7 @@ io.on('connection', (socket) => {
       revealedCards: revealed,
       wasBluff,
       penaltyName: penaltyPlayer.name,
+      anger: penaltyPlayer.anger,
       penaltyId: penaltyPlayer.uid, // so clients know which seat to fly cards to
       penaltyCount: pileSize,
     });
@@ -673,6 +721,7 @@ io.on('connection', (socket) => {
     // Drop seats that are empty (disconnected) so the lobby is clean again.
     room.players = room.players.filter((p) => p.connected);
     room.players.forEach((p) => {
+      p.anger = 0;
       p.hand = [];
       p.finished = false;
     });

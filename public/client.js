@@ -6,7 +6,15 @@
  *  Made by Vijender
  * ===========================================================================*/
 
-const socket = io();
+const practice = new URLSearchParams(location.search).get('practice') === '1';
+const socket = window.io?.({ query: { practice: practice ? '1' : '0' } }) ?? {
+  on() {},
+  emit() { toast('Open Bluff through its game server to play.'); },
+};
+socket.on('previewUpdate', file => {
+  if (file.endsWith('.css')) document.querySelector('link[href^="style.css"]').href = 'style.css?v=' + Date.now();
+  else if (!state) location.reload();
+});
 
 /* ----- local view state (presentation only) ------------------------------*/
 let myUid = null;           // my STABLE player id (from roomJoined / gameState)
@@ -26,6 +34,7 @@ function showScreen(name) {
   ['home', 'lobby', 'game'].forEach((s) => {
     $(`screen-${s}`).hidden = s !== name;
   });
+  if (name === 'game' && document.body.dataset.screen === 'lobby') $('toast').hidden = true;
   document.body.dataset.screen = name;
 }
 
@@ -43,9 +52,6 @@ function toast(msg, kind = 'error') {
     setTimeout(() => (el.hidden = true), 250);
   }, 2600);
 }
-
-/* avatar initial from a name ----------------------------------------------*/
-const initial = (name) => (name || '?').trim().charAt(0).toUpperCase();
 
 /* remember the player's name so refresh/rejoin is one tap ------------------*/
 function rememberName(name) {
@@ -74,7 +80,7 @@ $('btn-create').addEventListener('click', () => {
   const username = $('create-name').value.trim();
   if (!username) return toast('Enter a name first.');
   rememberName(username);
-  socket.emit('createRoom', { username, deckSize: selectedDeck });
+  socket.emit('createRoom', { username, deckSize: selectedDeck, character });
 });
 
 $('btn-join').addEventListener('click', joinFromInputs);
@@ -87,7 +93,7 @@ function joinFromInputs() {
   if (!username) return toast('Enter a name first.');
   if (roomId.length < 4) return toast('Enter the 4-letter room code.');
   rememberName(username);
-  socket.emit('joinRoom', { roomId, username });
+  socket.emit('joinRoom', { roomId, username, character });
 }
 
 // Prefill from an invite link (?room=CODE) and the last-used name.
@@ -108,8 +114,16 @@ try {
  *  LOBBY SCREEN
  * ===========================================================================*/
 $('btn-start').addEventListener('click', () => socket.emit('startGame'));
+function confirmLeaving(e) {
+  if (!state || state.finished) return;
+  e.preventDefault();
+  e.returnValue = true;
+}
+window.addEventListener('beforeunload', confirmLeaving);
+
 $('btn-leave').addEventListener('click', () => {
-  location.href = '/'; // drop the ?room= so we land cleanly on the home screen
+  window.removeEventListener('beforeunload', confirmLeaving);
+  location.href = practice ? '/?practice=1' : '/'; // drop the ?room= so we land cleanly on the home screen
 });
 
 $('btn-copy-code').addEventListener('click', () => copy(state?.roomId || '', 'Room code copied!'));
@@ -137,25 +151,39 @@ function renderLobby() {
   state.players.forEach((p) => {
     const div = document.createElement('div');
     div.className = 'seat';
+    div.style.setProperty('--delay', -(p.character % 7) + 's');
     div.innerHTML = `
-      <span class="seat__avatar">${initial(p.name)}</span>
+      ${p.character === null ? '<div class="choosing">Choosing…</div>' : '<img class="seat__avatar" alt="' + cast[p.character] + '" src="art/seat' + p.character + '.webp">'}
       <span>
         <span class="seat__name">${escapeHtml(p.name)}${p.id === myUid ? ' (you)' : ''}</span><br>
-        <span class="seat__tag">${p.isHost ? 'Host ♛' : 'Player'}</span>
+        <span class="seat__tag">${p.isHost ? 'Host' : 'Player'}</span>
       </span>`;
     seats.appendChild(div);
   });
   for (let i = state.players.length; i < 6; i++) {
     const div = document.createElement('div');
     div.className = 'seat seat--empty';
-    div.textContent = 'open seat';
+    div.textContent = 'Open seat';
     seats.appendChild(div);
   }
 
+  window.animateLounge?.(seats);
   const iAmHost = state.hostId === myUid;
   const enough = state.players.length >= 3 && state.players.length <= 6;
   $('btn-start').hidden = !iAmHost;
-  $('btn-start').disabled = !(iAmHost && enough);
+  const pending = state.players.filter(p => p.character === null);
+  const mine = state.players.find(p => p.id === myUid);
+  $('lobby-characters').hidden = mine.character !== null;
+  pickCharacters(true);
+  $('change-character').hidden = mine.character === null;
+  $('change-character').textContent = 'Release ' + cast[mine.character];
+  $('change-character').onclick = () => socket.emit('chooseCharacter', null);
+  $('btn-start').disabled = !iAmHost || !enough || pending.length > 0;
+  if (pending.length) {
+    $('host-note').textContent = mine.character === null ? 'Choose an available character to take your seat.' :
+      'Waiting for ' + pending.map(p => p.name).join(', ') + ' to choose a character.';
+    return;
+  }
   $('host-note').textContent = iAmHost
     ? enough
       ? 'You are the host. Start when everyone is seated.'
@@ -208,6 +236,10 @@ function sortedHandIndices(hand) {
 const RANKS_FALLBACK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
 // build a face-up card element (used for own hand + reveal overlay)
+function rankName(rank) {
+  return ({ A: 'aces', K: 'kings', Q: 'queens', J: 'jacks' })[rank] || rank + 's';
+}
+
 function cardEl(card, opts = {}) {
   const el = document.createElement(opts.button ? 'button' : 'div');
   el.className = 'card' + (RED_SUITS.has(card.suit) ? ' is-red' : '');
@@ -233,7 +265,7 @@ function renderGame() {
       .map(
         (p) => `
       <div class="host-pause__row">
-        <span class="host-pause__txt">⏸ <b>${escapeHtml(p.name)}</b> left the table — they can rejoin with the same name${
+        <span class="host-pause__txt"><b>${escapeHtml(p.name)}</b> left the table — they can rejoin with the same name${
           iAmHost ? ', or you can remove them and play on.' : '.'
         }</span>
         ${iAmHost ? `<button class="btn btn--small btn--ruby" data-remove="${p.id}">Remove &amp; continue</button>` : ''}
@@ -249,30 +281,7 @@ function renderGame() {
   }
 
   /* --- opponents (everyone who isn't me), seated around the top --------- */
-  const opp = $('opponents');
-  opp.innerHTML = '';
-  state.players
-    .filter((p) => p.id !== myUid)
-    .forEach((p) => {
-      const div = document.createElement('div');
-      div.className =
-        'opp' +
-        (p.isTurn ? ' is-turn' : '') +
-        (p.isHost ? ' is-host' : '') +
-        (p.finished ? ' is-out' : '') +
-        (!p.connected ? ' is-off' : '');
-      div.dataset.id = p.id; // lets the bluff animation fly cards to this seat
-      const fan = Array.from({ length: Math.min(p.cardCount, 7) }).map(() => '<i></i>').join('');
-      div.innerHTML = `
-        ${p.isTurn ? '<span class="opp__turnchip">their turn</span>' : ''}
-        <span class="opp__avatar">${initial(p.name)}</span>
-        <span class="opp__name">${escapeHtml(p.name)}</span>
-        <span class="opp__cards">${p.cardCount} card${p.cardCount === 1 ? '' : 's'}${
-        !p.connected ? ' · away' : ''
-      }</span>
-        <span class="opp__fan">${fan}</span>`;
-      opp.appendChild(div);
-    });
+  renderPlayers();
 
   /* --- centre pile + declared rank ------------------------------------- */
   const pile = $('pile');
@@ -286,9 +295,14 @@ function renderGame() {
     b.style.transform = `translate(-50%,-50%) translate(${(i - shown / 2) * 3}px, ${-i * 2}px) rotate(${
       (i - shown / 2) * 2
     }deg)`;
+    if (lastThrow && i >= shown - lastThrow.count) {
+      const wait = lastThrow.arrival - performance.now();
+      if (wait > 0) animate(b, [{ opacity: 0 }, { opacity: 1 }], 50, { delay: wait, fill: 'backwards' });
+    }
     stack.appendChild(b);
   }
   $('pile-count').textContent = state.pileCount;
+  lastThrow = null;
 
   const claim = $('claim-label');
   if (state.currentRank) {
@@ -307,7 +321,7 @@ function renderGame() {
   } else {
     const turnPlayer = state.players.find((p) => p.id === state.currentTurnId);
     if (myTurn) {
-      banner.textContent = state.leading ? '● Your turn — lead the round' : '● Your turn';
+      banner.textContent = state.leading ? 'Your turn — lead the round' : 'Your turn';
       banner.classList.add('is-you');
     } else {
       banner.textContent = turnPlayer ? `Waiting on ${turnPlayer.name}…` : 'Waiting…';
@@ -326,11 +340,14 @@ function renderGame() {
   const hand = $('hand');
   drag = null;
   hand.innerHTML = '';
+  hand.dataset.size = you.hand.length > 24 ? 'large' : you.hand.length > 14 ? 'medium' : 'small';
   // render in the chosen sort order, but tag each card with its REAL index
   sortedHandIndices(you.hand).forEach((origIndex) => {
     const card = you.hand[origIndex];
     const el = cardEl(card, { button: true });
     el.disabled = !myTurn;
+    el.type = 'button';
+    el.setAttribute('aria-label', card.rank + ' ' + card.suit);
     el.dataset.index = origIndex;
     if (selected.has(origIndex)) el.classList.add('is-selected');
     el.setAttribute('aria-pressed', selected.has(origIndex));
@@ -401,7 +418,9 @@ handArea.addEventListener('pointerdown', (e) => {
   if (!card || card.disabled || drag || !e.isPrimary || e.button !== 0) return;
   handArea.setPointerCapture(e.pointerId);
   const select = !selected.has(Number(card.dataset.index));
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, select };
+  // Freeze hit areas for the swipe. Selected cards rise above their neighbours.
+  const bounds = [...handArea.children].reverse().map(el => ({ el, rect: el.getBoundingClientRect() }));
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, select, bounds };
   setCardSelected(card, select);
 });
 
@@ -412,9 +431,10 @@ function sweepCards(e) {
   const dy = e.clientY - drag.y;
   const steps = Math.ceil(Math.hypot(dx, dy) / 16);
   for (let n = 1; n <= steps; n++) {
-    const hit = document.elementFromPoint(drag.x + dx * n / steps, drag.y + dy * n / steps);
-    const card = hit?.closest('.card');
-    if (card && handArea.contains(card)) setCardSelected(card, drag.select);
+    const x = drag.x + dx * n / steps;
+    const y = drag.y + dy * n / steps;
+    const hit = drag.bounds.find(({ rect }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
+    if (hit) setCardSelected(hit.el, drag.select);
   }
   drag.x = e.clientX;
   drag.y = e.clientY;
@@ -457,11 +477,17 @@ $('btn-log-close').addEventListener('click', () => $('logpanel').classList.remov
 socket.on('roomJoined', ({ roomId, youUid }) => {
   myUid = youUid;
   // keep a shareable URL in the address bar so a refresh keeps the room code
-  history.replaceState(null, '', `/?room=${roomId}`);
+  history.replaceState(null, '', `/?room=${roomId}${practice ? '&practice=1' : ''}`);
 });
 
 // the one event that drives the whole UI
 socket.on('gameState', (payload) => {
+  if (state?.phase === 'game' && payload.phase === 'lobby') {
+    $('pickup-overlay').hidden = true;
+    $('screen-game').inert = false;
+    $('reveal-overlay').hidden = true;
+  }
+  if (!payload.you.isTurn || payload.phase !== 'game') selected.clear();
   state = payload;
   if (state.you && state.you.id) myUid = state.you.id; // stay correct after reconnect
   if (state.phase === 'lobby') {
@@ -481,6 +507,8 @@ socket.on('notice', ({ message }) => toast(message, 'info'));
 // PUBLIC reveal when someone calls Bluff. Shown to everyone EXCEPT the player
 // who has to collect — they get the detailed `pilePickup` view instead.
 socket.on('bluffReveal', (r) => {
+  if ($('gesture-menu').matches(':popover-open')) $('gesture-menu').hidePopover();
+  requestAnimationFrame(() => challengeReaction(r));
   if (r.penaltyId === myUid) return; // I'm the collector → detailed modal handles it
 
   $('reveal-head').innerHTML = `${escapeHtml(r.challengerName)} doubts ${escapeHtml(
@@ -493,10 +521,10 @@ socket.on('bluffReveal', (r) => {
 
   const verdict = $('reveal-verdict');
   if (r.wasBluff) {
-    verdict.textContent = 'BLUFF! 🎭';
+    verdict.textContent = 'The cards don’t match.';
     verdict.className = 'reveal__verdict is-lie';
   } else {
-    verdict.textContent = 'The truth! ✓';
+    verdict.textContent = 'Every card matches.';
     verdict.className = 'reveal__verdict is-truth';
   }
   $('reveal-penalty').textContent = `${r.penaltyName} picks up ${r.penaltyCount} card${
@@ -513,45 +541,15 @@ socket.on('bluffReveal', (r) => {
   }, 2300);
 });
 
-// Animate a little stack of cards flying from centre screen to a seat. For any
-// viewer, the collector is always an opponent, so we target their seat tile.
-function flyCardsToSeat(seatId, count) {
-  const seat = document.querySelector(`.opp[data-id="${seatId}"]`);
-  if (!seat) return;
-  const rect = seat.getBoundingClientRect();
-  const fly = document.createElement('div');
-  fly.className = 'fly-cards';
-  fly.style.left = '50%';
-  fly.style.top = '46%';
-  const n = Math.min(count, 6);
-  for (let i = 0; i < n; i++) {
-    const b = document.createElement('div');
-    b.className = 'fly-card';
-    b.style.transform = `translate(${i * 5}px, ${-i * 4}px) rotate(${(i - n / 2) * 4}deg)`;
-    fly.appendChild(b);
-  }
-  document.body.appendChild(fly);
-  requestAnimationFrame(() => {
-    fly.style.left = `${rect.left + rect.width / 2}px`;
-    fly.style.top = `${rect.top + rect.height / 2}px`;
-    fly.style.transform = 'translate(-50%, -50%) scale(0.35)';
-    fly.style.opacity = '0';
-  });
-  setTimeout(() => fly.remove(), 950);
-}
-
 // PRIVATE: only the collector receives this — a two-row breakdown of the pile
 // they just took, which stays open until THEY close it (they may want time).
 socket.on('pilePickup', (p) => {
-  $('pickup-head').innerHTML = p.wasBluff
-    ? `Caught! Not all of them were ${p.claimedRank}s — you collect <b>${p.totalCount}</b> card${
-        p.totalCount === 1 ? '' : 's'
-      }.`
-    : `It was the truth — all ${p.claimedRank}s. Your call was wrong, so you collect <b>${p.totalCount}</b> card${
-        p.totalCount === 1 ? '' : 's'
-      }.`;
+  const why = p.wasBluff
+    ? 'Not all the cards were ' + rankName(p.claimedRank)
+    : 'The claim was true';
+  $('pickup-head').textContent = why + '. You pick up ' + p.totalCount + (p.totalCount === 1 ? ' card.' : ' cards.');
 
-  $('pickup-top-label').textContent = `Checked — the ${p.lastPlayCards.length} card(s) claimed as ${p.claimedRank}s`;
+  $('pickup-top-label').textContent = 'Challenged cards';
   const top = $('pickup-top');
   top.innerHTML = '';
   p.lastPlayCards.forEach((c) => top.appendChild(cardEl(c)));
@@ -563,11 +561,19 @@ socket.on('pilePickup', (p) => {
   $('pickup-rest-section').hidden = p.restCards.length === 0;
 
   $('pickup-overlay').hidden = false;
+  $('screen-game').inert = true;
+  $('pickup-close').focus();
+  setTimeout(() => flyCardsToSeat(myUid, p.totalCount), 750);
 });
-$('pickup-close').addEventListener('click', () => ($('pickup-overlay').hidden = true));
+$('pickup-close').addEventListener('click', () => {
+  $('pickup-overlay').hidden = true;
+  $('screen-game').inert = false;
+});
 
 // game over
 socket.on('gameOver', ({ winnerName }) => {
+  const winner = state.players.find(p => p.name === winnerName);
+  if (winner) $('winner-face').innerHTML = '<img alt="" src="art/player' + winner.character + '.webp">';
   $('over-name').textContent = winnerName;
   const iAmHost = state && state.hostId === myUid;
   $('btn-again').hidden = !iAmHost;
@@ -586,4 +592,17 @@ socket.on('errorMsg', ({ message }) => toast(message));
  * ===========================================================================*/
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+socket.on('disconnect', () => {
+  if (state) toast('Connection lost. Trying to reconnect…');
+});
+socket.on('connect', () => {
+  const me = state?.players.find(p => p.id === myUid);
+  if (me) socket.emit('joinRoom', { roomId: state.roomId, username: me.name, character: me.character });
+});
+setupTable();
+if (!window.io) {
+  $('player-note').textContent = 'Open Bluff through its game server to play.';
+  $('btn-create').disabled = $('btn-join').disabled = true;
 }

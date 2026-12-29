@@ -28,6 +28,29 @@ Create a room, share the 4-letter code or the invite link, and play. To test a
 rejoin: join a game, refresh the tab, then click **Join table** with the same
 name — your hand and seat are restored.
 
+## Preview the table
+
+With Node 22 or newer, run `npm run preview` and open
+[practice mode](http://127.0.0.1:3000/?practice=1). Open a table to seat
+three bots. The preview binds to loopback and uses the same game rules
+as a regular room. Closing the practice host also disconnects the bots.
+For multiplayer use `npm start` and the normal room link.
+
+Choose a portrait before creating or joining. Each character occupies
+one seat per room. Use **Release** in the lobby to give up your character.
+Both players can release before choosing if they want to swap. The host
+can deal once all players have characters and at least three are seated.
+
+Move the mouse across the table or hold the left and right arrow keys to
+look around. Click or tap another player to send them a gesture. Everyone
+can see who sent it and who received it. Occasional idle waves are local.
+
+Losing a challenge adds one bar of anger, up to three. Winning one removes
+a bar. Anger changes expressions and the speed and force of card throws.
+It resets when the next game starts and never changes the rules.
+
+Run `npm test` to check the multiplayer rules with three local clients.
+
 ## Deploy free on the internet
 
 Bluff needs a host that keeps a **long-running Node process with WebSockets**.
@@ -73,11 +96,16 @@ moving parts. Keep the current single-process stack.
 ```
 Bluff/
 ├── server.js          # game engine + Socket.IO (server is source of truth)
+├── preview.js         # loopback practice opponents and live refresh
+├── test/              # multiplayer regression tests
 ├── package.json
 ├── render.yaml        # optional Render blueprint
 └── public/
     ├── index.html     # home / lobby / table / overlays
-    ├── style.css      # the "casino parlour" design
+    ├── art/           # local scenes, seating poses, faces and hand gestures
+    ├── style.css      # layout, theme and motion
+    ├── lounge.js      # lobby poses
+    ├── table.js       # cast, reactions and card flights
     └── client.js      # rendering + interaction
 ```
 
@@ -96,6 +124,9 @@ while another player is taking their turn.
 4. First player to empty their hand wins.
 
 ### Disconnects & host
+
+After an interaction, the game requests the browser’s standard confirmation
+before refreshing or closing the tab. Support depends on the browser.
 
 - A player who drops mid-game keeps their seat and hand; they can **rejoin with
   the same name**. Everyone is notified when a player leaves or returns.

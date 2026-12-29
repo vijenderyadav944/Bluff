@@ -6,7 +6,9 @@
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "preview": "node -e \"process.env.BLUFF_PREVIEW='1'; require('./server')\"",
+    "test": "node --test"
   },
   "author": "Vijender",
   "license": "MIT",
