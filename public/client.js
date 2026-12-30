@@ -12,7 +12,9 @@ const socket = window.io?.({ query: { practice: practice ? '1' : '0' } }) ?? {
   emit() { toast('Open Bluff through its game server to play.'); },
 };
 socket.on('previewUpdate', file => {
-  if (file.endsWith('.css')) document.querySelector('link[href^="style.css"]').href = 'style.css?v=' + Date.now();
+  if (file.endsWith('.css')) {
+    for (const sheet of document.querySelectorAll('link[rel=stylesheet]')) sheet.href = sheet.href.split('?')[0] + '?v=' + Date.now();
+  }
   else if (!state) location.reload();
 });
 
@@ -97,7 +99,7 @@ function joinFromInputs() {
 }
 
 // Prefill from an invite link (?room=CODE) and the last-used name.
-const urlRoom = new URLSearchParams(location.search).get('room');
+const urlRoom = streamMode.invite;
 if (urlRoom) {
   $('join-code').value = urlRoom.toUpperCase().slice(0, 4);
   setTimeout(() => $('join-name').focus(), 150);
@@ -141,8 +143,8 @@ function copy(text, okMsg) {
 }
 
 function renderLobby() {
-  $('lobby-code').textContent = state.roomId;
-  $('game-room').textContent = state.roomId;
+  $('lobby-code').textContent = streamMode.enabled ? 'Hidden' : state.roomId;
+  $('game-room').textContent = streamMode.enabled ? 'Hidden' : state.roomId;
   $('lobby-deck').textContent = `${state.deckSize} cards`;
   $('lobby-count').textContent = state.players.length;
 
@@ -168,6 +170,7 @@ function renderLobby() {
   }
 
   window.animateLounge?.(seats);
+  window.world3D?.prepareCast(state.players).catch(console.error);
   const iAmHost = state.hostId === myUid;
   const enough = state.players.length >= 3 && state.players.length <= 6;
   $('btn-start').hidden = !iAmHost;
@@ -253,7 +256,7 @@ function cardEl(card, opts = {}) {
 function renderGame() {
   const you = state.you;
   const myTurn = state.currentTurnId === myUid && !state.finished;
-  $('game-room').textContent = state.roomId;
+  $('game-room').textContent = streamMode.enabled ? 'Hidden' : state.roomId;
 
   /* --- "someone left" banner: host can wait or remove them ------------- */
   const away = state.players.filter((p) => !p.connected);
@@ -342,13 +345,16 @@ function renderGame() {
   hand.innerHTML = '';
   hand.dataset.size = you.hand.length > 24 ? 'large' : you.hand.length > 14 ? 'medium' : 'small';
   // render in the chosen sort order, but tag each card with its REAL index
-  sortedHandIndices(you.hand).forEach((origIndex) => {
+  sortedHandIndices(you.hand).forEach((origIndex, pos) => {
     const card = you.hand[origIndex];
     const el = cardEl(card, { button: true });
     el.disabled = !myTurn;
     el.type = 'button';
     el.setAttribute('aria-label', card.rank + ' ' + card.suit);
     el.dataset.index = origIndex;
+    const spread = (2 * pos + 1 - you.hand.length) / you.hand.length;
+    el.style.setProperty('--tilt', spread * 7 + 'deg');
+    el.style.setProperty('--drop', spread * spread * 19 + 'px');
     if (selected.has(origIndex)) el.classList.add('is-selected');
     el.setAttribute('aria-pressed', selected.has(origIndex));
     el.addEventListener('click', (e) => {
@@ -476,8 +482,7 @@ $('btn-log-close').addEventListener('click', () => $('logpanel').classList.remov
 
 socket.on('roomJoined', ({ roomId, youUid }) => {
   myUid = youUid;
-  // keep a shareable URL in the address bar so a refresh keeps the room code
-  history.replaceState(null, '', `/?room=${roomId}${practice ? '&practice=1' : ''}`);
+  streamMode.address(roomId);
 });
 
 // the one event that drives the whole UI
@@ -488,9 +493,10 @@ socket.on('gameState', (payload) => {
     $('reveal-overlay').hidden = true;
   }
   if (!payload.you.isTurn || payload.phase !== 'game') selected.clear();
-  state = payload;
+  state = streamMode.present(payload);
   if (state.you && state.you.id) myUid = state.you.id; // stay correct after reconnect
   if (state.phase === 'lobby') {
+    window.world3D?.pause();
     showScreen('lobby');
     renderLobby();
     $('over-overlay').hidden = true;
@@ -502,13 +508,14 @@ socket.on('gameState', (payload) => {
 });
 
 // table-wide notices (joins / leaves / host changes / pauses)
-socket.on('notice', ({ message }) => toast(message, 'info'));
+socket.on('notice', ({ message }) => { if (!streamMode.privateTable) toast(message, 'info'); });
 
 // PUBLIC reveal when someone calls Bluff. Shown to everyone EXCEPT the player
 // who has to collect — they get the detailed `pilePickup` view instead.
 socket.on('bluffReveal', (r) => {
+  r = streamMode.reveal(r);
   if ($('gesture-menu').matches(':popover-open')) $('gesture-menu').hidePopover();
-  requestAnimationFrame(() => challengeReaction(r));
+  requestAnimationFrame(() => challengeReaction(streamMode.reveal(r)));
   if (r.penaltyId === myUid) return; // I'm the collector → detailed modal handles it
 
   $('reveal-head').innerHTML = `${escapeHtml(r.challengerName)} doubts ${escapeHtml(
@@ -572,6 +579,7 @@ $('pickup-close').addEventListener('click', () => {
 
 // game over
 socket.on('gameOver', ({ winnerName }) => {
+  winnerName = streamMode.safeName(winnerName);
   const winner = state.players.find(p => p.name === winnerName);
   if (winner) $('winner-face').innerHTML = '<img alt="" src="art/player' + winner.character + '.webp">';
   $('over-name').textContent = winnerName;
@@ -599,7 +607,7 @@ socket.on('disconnect', () => {
 });
 socket.on('connect', () => {
   const me = state?.players.find(p => p.id === myUid);
-  if (me) socket.emit('joinRoom', { roomId: state.roomId, username: me.name, character: me.character });
+  if (me) socket.emit('joinRoom', { roomId: state.roomId, username: streamMode.selfName(), character: me.character });
 });
 setupTable();
 if (!window.io) {

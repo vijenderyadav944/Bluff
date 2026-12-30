@@ -823,13 +823,14 @@ io.on('connection', (socket) => {
     log(room, `${player.name} disconnected — they can rejoin with the same name.`);
     notify(room, `${player.name} left the table. They can rejoin with the same name.`);
 
-    // If it was their turn, move on so the game doesn't stall.
-    if (room.players[room.turnIndex] && room.players[room.turnIndex].uid === player.uid) {
-      const nxt = nextActiveIndex(room, room.turnIndex);
-      if (nxt >= 0) room.turnIndex = nxt;
+    // A solo preview has no other human to take the turn or host controls.
+    if (!socket.data.practiceHost) {
+      if (room.players[room.turnIndex]?.uid === player.uid) {
+        const nxt = nextActiveIndex(room, room.turnIndex);
+        if (nxt >= 0) room.turnIndex = nxt;
+      }
+      ensureHost(room);
     }
-    // Make sure a connected player still holds the host crown.
-    ensureHost(room);
 
     // If everyone has dropped, retire the room; otherwise note any pause.
     if (room.players.every((p) => !p.connected)) {

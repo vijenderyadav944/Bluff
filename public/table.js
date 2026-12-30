@@ -67,7 +67,6 @@ function setupTable() {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') look(e.key === 'ArrowLeft' ? -1 : 1);
   });
   document.addEventListener('keyup', e => { if (e.key.startsWith('Arrow')) look(0); });
-  setInterval(idleExchange, 14500);
   let expression = 0;
   setInterval(() => {
     if (reduced.matches || document.hidden || state?.finished) return;
@@ -84,7 +83,7 @@ function setupTable() {
         preview.src = 'art/player12.webp';
         if (character === 12) cover.src = preview.src;
       }, 1650);
-    } else if (state.phase === 'game') {
+    } else if (!window.world3D && state.phase === 'game') {
       const meera = state.players.find(p => p.character === 12);
       if (meera && meera.anger < 2 && $('pickup-overlay').hidden && $('reveal-overlay').hidden) expressionFor(meera.id, face);
     }
@@ -92,6 +91,7 @@ function setupTable() {
 }
 
 function look(amount) {
+  if (window.world3D) return window.world3D.look(amount);
   $('scene').style.setProperty('--look', amount);
 }
 
@@ -163,7 +163,7 @@ function renderPlayers() {
       node.innerHTML = '<span class="actor"><span class="body-art"></span><span class="head-art"></span></span><span class="nameplate"></span>';
       node.onclick = () => {
         targetId = p.id;
-        $('gesture-target').textContent = 'React to ' + p.name;
+        $('gesture-target').textContent = node.title;
         $('gesture-menu').showPopover();
       };
       row.append(node);
@@ -182,6 +182,7 @@ function renderPlayers() {
     const label = p.connected ? p.cardCount + (p.cardCount === 1 ? ' card' : ' cards') : 'Away';
     node.lastElementChild.innerHTML = `<strong>${escapeHtml(p.name)}</strong><small>${label}</small>${meter(p.anger)}`;
   });
+  window.world3D?.sync(viewer, seats, state.pileCount);
   if ((!faces.has(targetId) || faces.get(targetId)?.disabled) && $('gesture-menu').matches(':popover-open')) $('gesture-menu').hidePopover();
 }
 
@@ -232,6 +233,7 @@ function flyBack(from, to, angle, anger, delay, pickup = false) {
 
 function throwCards({ playerId, count, anger }) {
   if (reduced.matches || !state) return;
+  if (window.world3D) return window.world3D.play(playerId, count, anger);
   const seat = faces.get(playerId);
   const source = seatPoint(playerId);
   const pile = centerOf($('pile'));
@@ -269,7 +271,11 @@ function animateGesture({ sender, target, kind }) {
   hand.alt = gestures[i][1];
   const label = document.createElement('span');
   label.textContent = (sender === myUid ? 'You' : from.name) + ' to ' + (target === myUid ? 'you' : to.name);
-  gesture.append(hand, label);
+  if (window.world3D && !reduced.matches) {
+    window.world3D.gesture(sender, target, kind);
+    label.textContent += ' · ' + gestures[i][1];
+    gesture.append(label);
+  } else gesture.append(hand, label);
   if (to.character === 12 && to.anger < 2) expressionFor(target, 'scrunch');
   const a = seatPoint(sender), b = seatPoint(target);
   const x = Math.max(80, Math.min(innerWidth - 80, a.x + (b.x - a.x) * .27));
@@ -284,33 +290,6 @@ function animateGesture({ sender, target, kind }) {
   const recipient = faces.get(target)?.lastChild || $('my-face');
   animate(recipient, [{ scale: '1' }, { scale: '1.1' }, { scale: '1' }], 800);
   setTimeout(() => gesture.remove(), 1700);
-}
-
-// Idle pantomime is local. It never emits a player gesture or changes a turn.
-function idleExchange() {
-  if (!state || state.phase !== 'game' || state.finished || document.hidden || reduced.matches) return;
-  const waiting = [...faces.values()].filter(n => !n.disabled && !n.classList.contains('is-turn'));
-  if (waiting.length < 2) return;
-  const first = Math.floor(Math.random() * waiting.length);
-  const a = waiting[first], b = waiting[(first + 1) % waiting.length];
-  const direction = a.offsetLeft < b.offsetLeft ? 1 : -1;
-  for (const [node, sign, delay] of [[a, direction, 0], [b, -direction, 670]]) {
-    const head = node.querySelector('.head-art');
-    const turn = 'rotateY(' + sign * 16 + 'deg) rotateZ(' + sign * 5 + 'deg)';
-    animate(head, [{ transform: 'none' }, { transform: turn }, { transform: turn + ' translateY(2%)' },
-      { transform: turn }, { transform: 'none' }], 2180, { delay });
-    const wave = new Image();
-    wave.className = 'wave';
-    wave.src = 'art/gesture3.webp';
-    wave.alt = '';
-    wave.style[sign > 0 ? 'right' : 'left'] = '5%';
-    node.append(wave);
-    const frames = [65, -14, 17, -18, 16, 66].map((angle, n) => ({
-      transform: 'rotate(' + sign * angle + 'deg) translateY(' + (n === 0 || n === 5 ? '80%' : '0') + ')',
-      opacity: n === 0 || n === 5 ? 0 : 1
-    }));
-    animate(wave, frames, 1650, { delay, fill: 'both' }).onfinish = () => wave.remove();
-  }
 }
 
 function challengeReaction(r) {
@@ -351,12 +330,14 @@ function challengeReaction(r) {
 
 function flyCardsToSeat(seatId, count) {
   if (reduced.matches) return;
+  if (window.world3D) return window.world3D.collect(seatId, count);
   const origin = centerOf($('pile')), target = seatPoint(seatId);
   for (let i = 0; i < Math.min(8, count); i++) flyBack(origin, target, i * 6 - 18, 0, i * 32, true);
 }
 
 
 function expressionFor(id, face) {
+  window.world3D?.expression(id, face.startsWith('angry') ? 'angry' : face);
   const node = faces.get(id)?.firstChild;
   const mine = id === myUid && $('my-face').firstChild;
   const src = 'art/' + face + '.webp';

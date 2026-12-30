@@ -1,0 +1,104 @@
+/* The HUD uses the same coordinate space as the perspective camera. */
+.salon {position:absolute;inset:0;width:100%;height:100dvh;touch-action:none;cursor:grab}
+.salon:active {cursor:grabbing}
+.webgl-note {font-size:var(--text-xs);color:var(--gold)}
+.world-ready .topbar {max-width:none;background:linear-gradient(#100914a8,transparent);text-shadow:0 2px 4px var(--dark)}
+.world-ready .topbar .btn {padding-inline:14px;background:var(--glass)}
+.world-ready .felt {position:static;min-height:min(430px,61dvh);pointer-events:none}
+.world-ready :is(.scene,.opponents) {position:absolute;inset:0;padding:0;margin:0;width:100%;height:100dvh;perspective:none;transform:none;isolation:auto;display:block;transition:none}
+.world-ready .scene::before,.world-ready :is(.actor,.pile__stack,.table-credit) {display:none}
+.world-ready .opp {position:absolute;left:0;top:0;pointer-events:auto;aspect-ratio:auto;transition:none;perspective:none}
+.world-ready .nameplate {bottom:0;width:100%;background:#190f18e6;box-shadow:0 3px 6px #13061759;font-size:14px;padding:5px 10px;gap:1px 6px}
+.world-ready .opp .anger {font-size:11px}
+.world-ready .center {position:absolute;display:block;min-height:0;padding:0;width:0;height:0}
+.world-ready .pile {position:absolute;left:-39px;top:-32px;height:64px}
+.world-ready .pile__count {bottom:0}
+.world-ready .turn-copy {position:absolute;left:70px;top:-25px;width:max-content;max-width:min(25vw,340px);text-shadow:0 2px 6px #180615}
+.world-ready .turn-banner {font-size:clamp(16px,1.45vw,22px)}
+.world-ready .me {pointer-events:none;background:linear-gradient(transparent 35%,#100814aa);padding-bottom:18px}
+.world-ready .me :is(button,select,.hand) {pointer-events:auto}
+.world-ready .hand-header {max-width:none;align-items:end;text-shadow:0 2px 6px #0b020b,0 0 12px #0b020b}
+.world-ready .hand-tools {flex-direction:column;align-items:end;font-size:13px;gap:4px}
+.world-ready .seg--mini button {background:var(--glass);font-size:13px;padding:5px 9px;min-height:34px}
+.world-ready .seg--mini .is-active {background:var(--hard)}
+.world-ready .hand {--w:clamp(62px,9dvh,89px);--over:calc(var(--w) * .44);max-width:min(980px,85%);padding-block:12px 26px}
+.world-ready .hand[data-size=medium] {--over:calc(var(--w) * .56)}
+.world-ready .hand[data-size=large] {--w:62px;--over:33px;max-width:1120px}
+.world-ready .hand[data-size=small] .card {transform:translateY(var(--drop)) rotate(var(--tilt))}
+.world-ready .hand[data-size=small] .card:enabled:hover {transform:translateY(calc(var(--drop) - 9px)) rotate(var(--tilt))}
+.world-ready .hand[data-size=small] .card.is-selected {transform:translateY(calc(var(--drop) - 20px)) rotate(var(--tilt))}
+.world-ready.looking-away :is(.opponents,.center,.me) {visibility:hidden}
+.world-ready.looking-away .salon {height:100dvh}
+@media (min-width:1050px) {
+  .world-ready .me {padding-bottom:16px}
+  .world-ready .hand-header {position:absolute;bottom:18px;left:2%;right:2%;height:0}
+  .world-ready .selected-pill {position:absolute;bottom:58px;left:0}
+  .world-ready .controls .btn {min-width:100px}
+  .world-ready #btn-play {min-width:143px}
+}
+@media (max-width:1180px) {
+  .world-ready .hand-tools__label {display:none}
+  .world-ready .hand-tools button {padding-inline:5px}
+  .world-ready .turn-copy {max-width:31vw}
+}
+@media (max-width:1049px), (max-height:690px) {
+  .world-ready .hand-header {position:static;height:auto}
+  .world-ready .hand {--w:56px;--over:23px;max-width:100%;padding-block:8px 20px}
+  .world-ready .me {padding-bottom:8px}
+  .world-ready .me__bar {font-size:14px}
+  .world-ready #my-face {width:38px;height:38px}
+  .world-ready .nameplate {display:flex;flex-direction:column;gap:0;font-size:12px;padding:3px 5px}
+  .world-ready .nameplate strong {max-width:100%}
+  .world-ready .nameplate small {font-size:11px}
+  .world-ready .seg--mini button {font-size:12px}
+}
+@media (max-width:780px) {
+  .world-ready .topbar {gap:5px}
+  .world-ready .topbar .btn {padding-inline:7px;font-size:12px}
+  .world-ready .room {font-size:12px}
+  .world-ready .topbar__brand {font-size:20px}
+  .world-ready .hand[data-size] {--w:47px;--over:21px}
+  .world-ready .hand[data-size=small] .card {--drop:0px;--tilt:0deg}
+  .world-ready .me {background:linear-gradient(transparent,#100914 76%)}
+  .world-ready .hand-header {align-items:center}
+  .world-ready .center .turn-copy {left:0;top:36px;transform:translateX(-50%);text-align:center;max-width:90vw}
+}
+@media(max-aspect-ratio: 1/1) {
+  .world-ready {--view-h:min(116vw,60dvh)}
+  .world-ready .salon,.world-ready .opponents,.world-ready .scene {height:var(--view-h);top:52px}
+  .world-ready.looking-away .salon {top:0}
+  .world-ready .salon {mask-image:linear-gradient(black 79%, transparent)}
+  .world-ready.looking-away .salon {mask-image:none}
+  .world-ready .center {margin-top:52px}
+  .world-ready .center .turn-copy {position:absolute;top:calc(var(--view-h) - var(--pile-y) - 15px);left:0;transform:translateX(-50%);width:95vw;max-width:95vw;text-align:center}
+  .world-ready .pile {top:0;left:-39px}
+  .world-ready .felt {min-height:calc(var(--view-h) + 56px)}
+  .world-ready .nameplate {bottom:14px}
+  .world-ready .opponents[data-count="5"] .nameplate {bottom:26px}
+  .world-ready .opponents[data-count="5"] :is(.nameplate strong,.nameplate small) {font-size:10px}
+}
+@media (max-width:460px) {
+  .world-ready .topbar__brand {display:none}
+  .world-ready .nameplate {padding:2px}
+  .world-ready .opp .anger {font-size:10px}
+  .world-ready .hand-header {gap:4px}
+  .world-ready .hand-tools {margin:auto}
+}
+
+.world-ready .table-wrap::after {content:"";position:absolute;inset:0;height:100dvh;pointer-events:none;box-shadow:inset 0 0 12vw #16061170}
+
+.world-ready.overhead .nameplate {font-size:12px;width:min(146px,100%);padding:4px 7px}
+.world-ready.overhead .turn-copy {top:32px;left:0;transform:translateX(-50%);text-align:center}
+.world-ready.overhead .turn-copy:has(.is-you) {color:var(--champagne)}
+.world-ready.overhead .pile {scale:.78}
+.world-ready.overhead .opp {max-width:150px}
+@media(max-width:680px) {
+ .world-ready .topbar {justify-content:space-between}
+ .world-ready .room {font-size:0;margin:0}
+ .world-ready #game-room {font-size:12px}
+ .world-ready .topbar .btn {padding-inline:5px;font-size:11px}
+ .world-ready .topbar__brand {display:none}
+}
+@media(max-width:360px){
+ .world-ready .topbar .room {display:none}
+}

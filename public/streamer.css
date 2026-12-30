@@ -1,0 +1,62 @@
+.stream-toggle.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+}
+.home-panels .stream-toggle {
+  display: flex;
+  margin: var(--space-sm) auto 0;
+}
+.lobby-card .stream-toggle { margin-left: var(--space-xs) }
+.stream-toggle[aria-pressed=false] .stream-check { visibility: hidden }
+.stream-toggle.btn[aria-pressed=true], .stream-peek.btn {
+  color: var(--color-accent);
+  border-color: currentColor;
+}
+.stream-peek {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+html:not(.table-private) .stream-peek,
+.table-private :is(.hand-tools__label, #sort-seg) { display: none }
+.streamer-on #lobby-code { font-size: var(--text-sm) }
+.streamer-on #join-code {
+  -webkit-text-security: disc;
+  caret-color: var(--color-accent);
+}
+@supports not (-webkit-text-security: disc) {
+  .streamer-on #join-code { color:transparent }
+}
+.table-privacy {display:flex;align-items:center;gap:8px;padding-top:16px;font-size:14px;cursor:pointer}
+.table-privacy input {width:18px;min-height:18px;accent-color:var(--gold)}
+.table-private :is(#create-name, #join-name) { -webkit-text-security:disc }
+.table-private:not([data-peek=hand]) #hand .card,
+.table-private:not([data-peek=pickup]) #pickup-overlay .card {
+  background: var(--back-pattern), var(--wine);
+  border: 2px solid var(--card);
+  color: var(--gold);
+}
+.table-private:not([data-peek=hand]) #hand .card > *,
+.table-private:not([data-peek=pickup]) #pickup-overlay .card > * {
+  visibility: hidden;
+}
+.table-private:not([data-peek=hand]) #hand .card::before,
+.table-private:not([data-peek=pickup]) #pickup-overlay .card::before {
+  content: '♠';
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--gold);
+  border-radius: 3px;
+}
+@media (max-width: 680px) {
+  .topbar .stream-toggle span, .lobby-card .stream-toggle span { display: none }
+  .topbar .stream-toggle.btn { padding-inline: var(--space-xs) }
+}
+@media (max-width: 430px) {
+  .streamer-on .topbar .room { display: none }
+}
