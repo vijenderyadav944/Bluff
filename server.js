@@ -32,6 +32,7 @@
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
+const compression = require('compression');
 const http = require('http');
 const { Server } = require('socket.io');
 
@@ -41,6 +42,14 @@ const io = new Server(server);
 
 // Serve the front-end (also auto-serves the Socket.IO client at
 // /socket.io/socket.io.js, so the browser needs no external CDN).
+// The renderer is mostly text, so compression cuts its download by about 75%.
+app.use(compression());
+// Files in /bar carry a content hash in their name and never change. Only the list does.
+app.use('/bar', express.static(path.join(__dirname, 'public/bar'), {
+  setHeaders(res, file) {
+    if (!file.endsWith('manifest.js')) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  },
+}));
 app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 3000;

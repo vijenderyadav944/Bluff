@@ -38,6 +38,19 @@ function setupTable() {
     $('logpanel').inert = true;
     $('btn-log-toggle').focus();
   };
+  // iPhones have no full screen for web pages, so the button stays hidden there.
+  const full = $('btn-full');
+  full.hidden = !document.fullscreenEnabled;
+  full.onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+  document.addEventListener('fullscreenchange', () => {
+    const label = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+    full.querySelector('span').textContent = label;
+    full.title = `${label} (F)`;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.code !== 'KeyF' || full.hidden || $('screen-game').hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.target.matches('input,select,textarea')) return;
+    full.click();
+  });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     if (!$('pickup-overlay').hidden) $('pickup-close').click();
@@ -55,6 +68,7 @@ function setupTable() {
     };
     $('gestures').append(button);
   });
+  document.addEventListener('handicons', e => $('gestures').querySelectorAll('img').forEach((img, i) => { img.src = e.detail[i]; }));
   socket.on('gesture', animateGesture);
   socket.on('throwCards', throwCards);
   $('screen-game').addEventListener('pointermove', e => {

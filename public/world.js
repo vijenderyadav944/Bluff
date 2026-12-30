@@ -1,7 +1,15 @@
 import * as T from './vendor/three.module.min.js';
-import { paint, buildRoom, chair } from './room.js';
-import { createBody } from './bodies.js';
-import { createHead, prepareCast } from './heads.js';
+import { buildBar, piece, paint } from './bar.js';
+import { createFigure, hasFigure, loadFigure, gestureIcons } from './figure.js';
+import { createStandee, loadStandee } from './standee.js';
+
+const options = new URLSearchParams(location.search);
+const drinks = ['glass-rocks','glass-rocks','glass-beer','bottle-decanter','glass-rocks','glass-beer','glass-rocks','glass-rocks','glass-rocks','bottle-wine','glass-rocks','glass-rocks','glass-rocks'];
+
+// Fetch only the characters at this table, while everyone is still in the lobby.
+function prepareCast(players) {
+  return Promise.all(players.filter(p=>p.character!==null).map(p=>(hasFigure(p.character)?loadFigure:loadStandee)(p.character)));
+}
 
 const screen = $('screen-game');
 const wrap = screen.querySelector('.table-wrap');
@@ -10,6 +18,7 @@ const view = $('switch-view');
 const { clamp, lerp } = T.MathUtils;
 const { sin, cos, PI } = Math;
 const now = () => performance.now() / 1000;
+const TABLE = .78;
 
 function cardBack() {
   return paint(256, 360, (c, w, h) => {
@@ -46,7 +55,9 @@ function createTable(renderer) {
   camera.rotation.order = 'YXZ';
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
-  buildRoom(scene);
+  renderer.toneMapping=T.ACESFilmicToneMapping;
+  renderer.toneMappingExposure=1.12;
+  const bar=buildBar(scene,renderer);
   const rigs = new Map();
   const card = new T.Mesh(new T.BoxGeometry(.118,.166,.0022),
     new T.MeshStandardMaterial({map:cardBack(), roughness:.52}));
@@ -73,33 +84,45 @@ function createTable(renderer) {
   let yaw=0, pitch=0, gaze=0, lookX=0, lookY=0, dragView=null;
   let overhead=false, orbit=-.52, elevation=.63;
   try { overhead=localStorage.getItem('bluff_camera')==='overhead'; } catch {}
+  // rise runs 0..1 between the seat and the overhead camera. Past a third of the way the
+  // viewer's own body is shown from outside.
+  let rise=overhead?1:0, outside=overhead;
+  const seatCam=new T.Object3D(), highCam=new T.PerspectiveCamera();
+  seatCam.rotation.order='YXZ';
+  let slow=0, quality=1.6;
   const flights=[];
   const turnCopy=wrap.querySelector('.center');
   const v=new T.Vector3();
 
   function createRig(player, mine) {
-    const firstPerson=mine && !overhead;
-    const body=createBody(player.character, firstPerson);
+    const firstPerson=mine && !outside;
+    const skinned=hasFigure(player.character);
+    const body=skinned ? createFigure(player.character, firstPerson) : createStandee(player.character, firstPerson, mine);
     const root=new T.Group();
-    root.add(body, chair());
-    body.traverse(m=>{ if(m.isMesh) m.castShadow=m.receiveShadow=true; });
+    const seat=piece('prop-tavern-chair');
+    seat.position.z=-.03;
+    root.add(body, seat);
     const fan=body.userData.cardAnchor;
-    let head;
     if (!firstPerson) {
-      head=createHead(player.character);
-      body.userData.neckAnchor.add(head);
-      for (let i=0;i<6;i++) fan.add(card.clone());
+      const drink=piece(drinks[player.character] ?? 'glass-rocks');
+      drink.position.set(-.36,TABLE,.52);
+      drink.scale.setScalar(.92);
+      root.add(drink);
+      // Portraits already hold painted cards.
+      if (skinned) for (let i=0;i<6;i++) {
+        const back=card.clone();
+        back.castShadow=back.receiveShadow=true;
+        fan.add(back);
+      }
       const contact=shade.clone();
       contact.scale.set(2,1.12,1);
       contact.position.set(0,.782,.56);
       root.add(contact);
     }
-    if (head) {
-      root.visible=false;
-      head.userData.ready.then(()=>{ root.visible=true; }).catch(()=>toast('Character failed to load. Check the connection.'));
-    }
+    root.visible=false;
+    body.userData.ready.then(()=>{ root.visible=true; }).catch(()=>toast('Character failed to load. Check the connection.'));
     scene.add(root);
-    return {root, body, head, fan, player, mine, firstPerson, model:player.character, lean:0, glance:0};
+    return {root, body, fan, skinned, player, mine, firstPerson, model:player.character, lean:0, glance:0};
   }
 
   function removeRig(rig) {
@@ -108,25 +131,36 @@ function createTable(renderer) {
     const shared=[card,shade];
     rig.root.traverse(obj=>{
       if (!obj.isMesh || shared.some(m=>m.geometry===obj.geometry)) return;
+      if (obj.userData.shared) { if (obj.isSkinnedMesh) obj.skeleton.dispose(); if (obj.isSkinnedMesh || obj.userData.own) obj.material.dispose(); return; }
       obj.geometry.dispose();
       obj.material.dispose();
     });
   }
 
+  let iconsFor=null;
+  function drawIcons(id) {
+    if (id===iconsFor || id===null || !hasFigure(id)) return;
+    iconsFor=id;
+    loadFigure(id).then(()=>new Promise(r=>setTimeout(r,1200))).then(()=>gestureIcons(renderer,id,['point','up','down','peace','finger']))
+      .then(icons=>document.dispatchEvent(new CustomEvent('handicons',{detail:icons}))).catch(()=>{ iconsFor=null; });
+  }
+
   function sync(viewer, seats, pileCount) {
+    drawIcons(viewer.character);
     self=viewer.id;
     count=pileCount;
     size=seats.length;
     const players=[viewer,...seats];
     for (const rig of rigs.values()) {
-      if (!players.some(p=>p.id===rig.player.id && p.character===rig.model && (!rig.mine || rig.firstPerson===!overhead))) removeRig(rig);
+      if (!players.some(p=>p.id===rig.player.id && p.character===rig.model && (!rig.mine || rig.firstPerson===!outside))) removeRig(rig);
     }
     players.forEach((player,i)=>{
       const rig=rigs.get(player.id) || createRig(player,!i);
       rigs.set(player.id,rig);
       rig.player=player;
       rig.node=faces.get(player.id);
-      const a=overhead ? 2*PI*i/(size+1)-PI : i ? ((i-1)/(size-1)*2-1)*([0,0,.64,.88,1.06,1.20][size]) : PI;
+      // One seating plan for both cameras. Players never move when the view changes.
+      const a=i ? ((i-1)/(size-1)*2-1)*([0,0,.68,.94,1.10,1.24][size]) : PI;
       rig.root.position.set(1.62*sin(a),0,-1.28*cos(a));
       rig.root.rotation.y=-a;
       rig.root.updateMatrixWorld();
@@ -212,7 +246,7 @@ function createTable(renderer) {
   }
 
   function moveRig(rig,time,ease) {
-    const {player,head,signal,toss,mood,body,root}=rig;
+    const {player,signal,toss,mood,body,root}=rig;
     const t=reduced.matches?0:time;
     const phase=t+player.character*2.31;
     const progress=signal ? (time-signal.start)/1.84 : -1;
@@ -224,8 +258,8 @@ function createTable(renderer) {
     const recoil=upset && !reduced.matches ? sin(Math.min(PI,(time-mood.start)*4)) : 0;
     const lean=player.isTurn ? .062 : sin(phase*.52)*.009-.015;
     rig.lean=lerp(rig.lean,rig.mine?0:lean-recoil*.20,ease);
-    body.userData.update(t,{anger:player.anger,turn:player.isTurn,gesture,progress,throwProgress,lean:rig.lean,closeGrip:clamp((camera.fov-65)/24,0,1)*(1-pitch)});
-    if (!head) return;
+    body.userData.update(t,{anger:player.anger,turn:player.isTurn,gesture,progress,throwProgress,lean:rig.lean,face:emotion,camera,closeGrip:clamp((camera.fov-65)/24,0,1)*(1-pitch)});
+    if (rig.firstPerson) return;
     const cycle=phase % 11.3;
     const glanceAway=cycle>6.5 && cycle<9.2;
     const neighbour=Array.from(rigs.keys()).filter(k=>k!==player.id && k!==self);
@@ -240,7 +274,6 @@ function createTable(renderer) {
     body.userData.neckAnchor.rotation.set(
       -rig.lean*.5+.014*sin(phase*1.37)+.18*recoil+(player.isTurn?.065:0),
       rig.glance+.014*sin(phase*.83),.014*cos(phase*.71)+.12*recoil);
-    head.userData.update(t,player.anger,emotion);
   }
 
   // Project each name / reaction target from the seat into screen space.
@@ -248,7 +281,8 @@ function createTable(renderer) {
     const maxWidth=Math.min(178, w/(size+.45));
     for (const {node,root,mine} of rigs.values()) {
       if (mine || !node) continue;
-      v.set(0,overhead?.82:.65,0).applyMatrix4(root.matrixWorld).project(camera);
+      // The plate rests on the table in front of the hands.
+      v.set(0,TABLE,overhead?.6:.68).applyMatrix4(root.matrixWorld).project(camera);
       const y=Math.round((1-v.y)*.5*h);
       let x=Math.round((1+v.x)*.5*w);
       if (!overhead && (w<800 || (size>=4 && w<1150)) && Math.abs(yaw)<.055) x=(Number(node.style.getPropertyValue('--side'))+size*.5)*w/size;
@@ -266,19 +300,35 @@ function createTable(renderer) {
     turnCopy.style.setProperty('--pile-y',turnCopy.style.top);
   }
 
+  function setQuality() {
+    renderer.setPixelRatio(Math.min(devicePixelRatio,quality,Math.sqrt(2600000/(w*h))));
+    renderer.setSize(w,h,false);
+  }
+  // Protect the frame rate: after a sustained slow spell, render fewer pixels, then softer shadows.
+  function pace(gap) {
+    if (gap>250 || options.has('hq')) return;
+    slow=clamp(slow+(gap>25?1:-1.5),0,90);
+    if (slow<90 || quality<=.7) return;
+    slow=0;
+    quality=Math.max(.7,Math.min(quality,devicePixelRatio)-.3);
+    if (quality<=1) bar.simplify();
+    setQuality();
+  }
+
   function frame(ms) {
     if (!active) return;
     requestAnimationFrame(frame);
     if (document.hidden || ms-previous<16) return;
+    pace(ms-previous);
     const ease=reduced.matches?1:1-Math.exp(-Math.min(100,ms-previous)*.012);
+    const gap=Math.min(100,ms-previous);
     previous=ms;
     const time=ms/1000;
     if (w!==canvas.clientWidth || h!==canvas.clientHeight) {
       w=canvas.clientWidth; h=canvas.clientHeight;
       if (w && h) {
         ratio=w/h;
-        renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(2600000/(w*h))));
-        renderer.setSize(w,h,false);
+        setQuality();
       }
     }
     if (!w || !h) return;
@@ -286,17 +336,21 @@ function createTable(renderer) {
     yaw=lerp(yaw,lookX+gaze,ease);
     pitch=lerp(pitch,lookY,ease);
     camera.aspect=ratio;
-    if (overhead) {
-      camera.position.set(4.28*cos(elevation)*sin(orbit),.86+4.28*sin(elevation),4.28*cos(elevation)*cos(orbit));
-      camera.fov=2*Math.atan(Math.max(.44,.55/ratio))*180/PI;
-      camera.lookAt(0,.51,0);
-      camera.updateProjectionMatrix();
-    } else {
-      camera.fov=2*Math.atan(lerp(tan,.78,pitch))*180/PI;
+    // Work out both cameras, then glide between them.
+    highCam.position.set(4.28*cos(elevation)*sin(orbit),.86+4.28*sin(elevation),4.28*cos(elevation)*cos(orbit));
+    highCam.lookAt(0,.51,0);
+    seatCam.position.set(0,1.48+pitch*.05,1.075-pitch*.04);
+    seatCam.rotation.set(-lerp(Math.min(.44,tan*.51),1.16,pitch),-yaw,0);
+    const goal=overhead?1:0;
+    rise=reduced.matches ? goal : rise+clamp(goal-rise,-gap/720,gap/720);
+    const k=rise*rise*(3-2*rise);
+    camera.position.lerpVectors(seatCam.position,highCam.position,k);
+    camera.position.y+=.35*sin(PI*k);
+    camera.quaternion.slerpQuaternions(seatCam.quaternion,highCam.quaternion,k);
+    camera.fov=2*Math.atan(lerp(lerp(tan,.78,pitch),Math.max(.44,.55/ratio),k))*180/PI;
     camera.updateProjectionMatrix();
-    camera.position.set(0,1.48+pitch*.05,1.075-pitch*.04);
-    camera.rotation.set(-lerp(Math.min(.44,tan*.51),1.38,pitch),-yaw,0);
-    }
+    if (outside!==rise>.3) { outside=rise>.3; renderPlayers(); }
+    bar.update(reduced.matches?0:time);
     camera.updateMatrixWorld();
     for (const rig of rigs.values()) moveRig(rig,time,ease);
     moveCards(time);
@@ -319,7 +373,8 @@ function createTable(renderer) {
     screen.classList.toggle('overhead',overhead);
     view.hidden=false;
     view.textContent=overhead?'First person':'Overhead';
-    down.hidden=overhead;
+    // Only 3D characters have a body to look down at.
+    down.hidden=overhead || !rigs.get(self)?.skinned;
   }
   view.onclick=()=>{
     overhead=!overhead;
@@ -358,6 +413,7 @@ function createTable(renderer) {
   });
   canvas.addEventListener('lostpointercapture',()=>{ dragView=null; });
   return {sync,pause,gesture,expression,prepareCast,
+    stats:()=>({calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,geometries:renderer.info.memory.geometries,textures:renderer.info.memory.textures,pixelRatio:renderer.getPixelRatio()}),
     look(amount) { if (!dragView) gaze=amount*(Math.abs(amount)===1?.54:.038); },
     play(id,count,anger) { send(id,count,anger,false); },
     collect(id,count) { send(id,count,0,true); }

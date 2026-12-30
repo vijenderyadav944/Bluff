@@ -2,7 +2,7 @@
 
 ![Overhead render of four players in the After Hours bar](preview.jpg)
 
-The preview combines the venue with the bear, panther, fox and raccoon. It is a render of the exported assets. The game on this branch still constructs its lounge from the modules under `public/`.
+The preview combines the venue with the bear, panther, fox and raccoon. It is a render of the exported assets. The game now builds its bar from the models in `incoming`. This first venue only supplies the piano and the brick and wood surfaces.
 
 ## Venue
 
@@ -18,7 +18,7 @@ The nine clips use node transforms on articulated parts. They are Breathing, Gla
 
 ## Sources
 
-The heads use adapted [Mint CC0 models](https://mint.gg/free-3d-models). The game-ready meshes are under `public/cast`. Clothing, articulated bodies, props and the venue were assembled for Bluff. Three.js licensing is in [the vendor folder](../../public/vendor/three-LICENSE.txt).
+The heads use adapted [Mint CC0 models](https://mint.gg/free-3d-models). These first figures are no longer used in the game. Clothing, articulated bodies, props and the venue were assembled for Bluff. Three.js licensing is in [the vendor folder](../../public/vendor/three-LICENSE.txt).
 
 - [african-lioness](https://mint.gg/free-3d-models/african-lioness)
 - [barn-owl](https://mint.gg/free-3d-models/barn-owl)

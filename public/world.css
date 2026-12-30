@@ -4,7 +4,9 @@
 .webgl-note {font-size:var(--text-xs);color:var(--gold)}
 .world-ready .topbar {max-width:none;background:linear-gradient(#100914a8,transparent);text-shadow:0 2px 4px var(--dark)}
 .world-ready .topbar .btn {padding-inline:14px;background:var(--glass)}
-.world-ready .felt {position:static;min-height:min(430px,61dvh);pointer-events:none}
+/* The game always fits the window: the bar fills it, your cards and buttons sit on its bottom edge. */
+.world-ready .table-wrap {height:100dvh;min-height:0}
+.world-ready .felt {position:static;min-height:0;pointer-events:none}
 .world-ready :is(.scene,.opponents) {position:absolute;inset:0;padding:0;margin:0;width:100%;height:100dvh;perspective:none;transform:none;isolation:auto;display:block;transition:none}
 .world-ready .scene::before,.world-ready :is(.actor,.pile__stack,.table-credit) {display:none}
 .world-ready .opp {position:absolute;left:0;top:0;pointer-events:auto;aspect-ratio:auto;transition:none;perspective:none}
@@ -15,7 +17,7 @@
 .world-ready .pile__count {bottom:0}
 .world-ready .turn-copy {position:absolute;left:70px;top:-25px;width:max-content;max-width:min(25vw,340px);text-shadow:0 2px 6px #180615}
 .world-ready .turn-banner {font-size:clamp(16px,1.45vw,22px)}
-.world-ready .me {pointer-events:none;background:linear-gradient(transparent 35%,#100814aa);padding-bottom:18px}
+.world-ready .me {position:absolute;inset:auto 0 0;pointer-events:none;background:linear-gradient(transparent 35%,#100814aa);padding-bottom:18px}
 .world-ready .me :is(button,select,.hand) {pointer-events:auto}
 .world-ready .hand-header {max-width:none;align-items:end;text-shadow:0 2px 6px #0b020b,0 0 12px #0b020b}
 .world-ready .hand-tools {flex-direction:column;align-items:end;font-size:13px;gap:4px}
@@ -41,8 +43,10 @@
   .world-ready .hand-tools button {padding-inline:5px}
   .world-ready .turn-copy {max-width:31vw}
 }
-@media (max-width:1049px), (max-height:690px) {
+@media (max-width:1049px) {
   .world-ready .hand-header {position:static;height:auto}
+}
+@media (max-width:1049px), (max-height:690px) {
   .world-ready .hand {--w:56px;--over:23px;max-width:100%;padding-block:8px 20px}
   .world-ready .me {padding-bottom:8px}
   .world-ready .me__bar {font-size:14px}
@@ -72,7 +76,6 @@
   .world-ready .center {margin-top:52px}
   .world-ready .center .turn-copy {position:absolute;top:calc(var(--view-h) - var(--pile-y) - 15px);left:0;transform:translateX(-50%);width:95vw;max-width:95vw;text-align:center}
   .world-ready .pile {top:0;left:-39px}
-  .world-ready .felt {min-height:calc(var(--view-h) + 56px)}
   .world-ready .nameplate {bottom:14px}
   .world-ready .opponents[data-count="5"] .nameplate {bottom:26px}
   .world-ready .opponents[data-count="5"] :is(.nameplate strong,.nameplate small) {font-size:10px}
@@ -102,3 +105,27 @@
 @media(max-width:360px){
  .world-ready .topbar .room {display:none}
 }
+
+
+/* Seat tags: small enough to sit on the table without covering anyone. */
+.world-ready .opponents .nameplate {display:grid;grid-template-columns:auto auto;align-items:center;justify-content:center;gap:0 8px;width:max-content;max-width:none;left:50%;right:auto;padding:4px 9px 5px;border:1px solid #c08a4452;border-radius:5px;background:#140c09d9;box-shadow:0 2px 8px #0009;font-size:13px;line-height:1.25}
+.world-ready .opponents .nameplate strong {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:none}
+.world-ready .opponents .nameplate small {font-size:12px;color:var(--gold);white-space:nowrap}
+.world-ready .opponents .nameplate .anger {grid-column:1/-1;justify-content:center;margin:2px 0 0;gap:3px}
+.world-ready .opponents .nameplate .anger > span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.world-ready .opponents .nameplate .level0 {display:none}
+.world-ready .opp.is-turn .nameplate {border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 2px 8px #0009}
+.world-ready.overhead .opponents .nameplate {font-size:12px;padding:3px 7px;width:max-content}
+.world-ready.overhead .opponents .nameplate small {font-size:11px}
+.world-ready .turn-copy {text-shadow:0 1px 3px #000,0 0 14px #000}
+@media (max-width:780px) {
+  .world-ready .opponents .nameplate {grid-template-columns:auto;gap:0;font-size:11px;padding:3px 6px;text-align:center}
+  .world-ready .opponents .nameplate small {font-size:10px}
+}
+@media (min-width:781px) and (min-aspect-ratio:1/1) {
+  .world-ready:not(.overhead) .turn-copy {top:-4px}
+}
+
+#btn-full {display:inline-flex;align-items:center;gap:7px}
+#btn-full[hidden] {display:none}
+@media (max-width:900px) {#btn-full span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}

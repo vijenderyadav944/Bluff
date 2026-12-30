@@ -16,6 +16,7 @@
   </script>
   <title>BLUFF | The straight-faced card game</title>
   <link rel="preload" as="image" href="art/cover.webp">
+  <link rel="modulepreload" href="vendor/three.module.min.js">
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="world.css" />
   <link rel="stylesheet" href="streamer.css" />
@@ -118,6 +119,7 @@
         <button type="button" class="btn btn--small btn--ghost" id="switch-view" title="Switch camera (C)" aria-keyshortcuts="C" hidden>Overhead</button>
         <button type="button" class="btn btn--small btn--ghost" id="view-down" title="Look down (V) · Drag the table to look around" hidden>Look down</button>
         <button type="button" class="btn btn--small btn--ghost" aria-controls="logpanel" id="btn-log-toggle">Table log</button>
+        <button type="button" class="btn btn--small btn--ghost" id="btn-full" title="Full screen (F)" aria-keyshortcuts="F" hidden><svg viewBox="0 0 16 16" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg><span>Full screen</span></button>
       </header>
 
       <!-- shown when a player has left mid-game: host can wait or remove them -->

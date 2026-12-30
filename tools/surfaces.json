@@ -1,0 +1,23 @@
+{
+  "tabletop": {
+    "source": 0,
+    "saturation": 0.62,
+    "brightness": 0.62,
+    "hue": 8
+  },
+  "floor": {
+    "source": 1,
+    "saturation": 0.5,
+    "brightness": 0.72,
+    "hue": 10
+  },
+  "brick": {
+    "source": 2,
+    "saturation": 0.55,
+    "brightness": 0.95,
+    "hue": 4
+  },
+  "panelling": {},
+  "ceiling": {},
+  "leather": {}
+}
