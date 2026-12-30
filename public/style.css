@@ -55,8 +55,8 @@ button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid
 .modes button:hover {color:var(--color-ink)}
 .labelrow,.field span,.field-label {display:flex;justify-content:space-between;font-size:var(--text-sm);font-weight:630;margin-bottom:var(--space-xs)}
 .labelrow strong,.is-you,.room strong,.roomcode,.copy-hint,.selected-pill,.seat__tag {color:var(--color-accent)}
-.characters {display:flex;gap:var(--space-xs);justify-content:center;flex-wrap:wrap}
-.characters button {position:relative;isolation:isolate;width:calc((100% - 48px) / 7);aspect-ratio:1;border-radius:50%;border:2px solid var(--color-rule);background:var(--dark);overflow:hidden}
+.characters {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--space-xs)}
+.characters button {position:relative;isolation:isolate;width:100%;aspect-ratio:1;border-radius:50%;border:2px solid var(--color-rule);background:var(--dark);overflow:hidden}
 .characters img,#my-face img {width:100%;height:100%;object-fit:cover;object-position:top;transform:scale(1.48);transform-origin:50% 16%}
 .characters button[aria-pressed=true],.characters button:enabled:hover {border-color:var(--color-accent);background:var(--rust)}
 .characters button[aria-pressed=true] {box-shadow:0 0 0 2px var(--dark),0 0 0 3px var(--gold)}
@@ -228,7 +228,6 @@ input::placeholder {color:var(--color-muted)}
   .modes button {font-size:var(--text-md);padding:0}
   .seg__btn {padding:var(--space-xs);gap:var(--space-sm);font-size:var(--text-sm)}
   .characters {gap:var(--space-2xs)}
-  .characters button {width:calc((100% - 24px)/7)}
   .seats {grid-template-columns:repeat(3,minmax(0,1fr))}
   .seat__avatar,.choosing {height:145px}
   .seat--empty {min-height:50px}

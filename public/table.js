@@ -1,5 +1,7 @@
 // The seat order stays clockwise from the viewer, even on rejoin.
 const cast = ['Raccoon', 'Fox', 'Bear', 'Raven', 'Leopard', 'Ram', 'Owl', 'Panther', 'Rabbit', 'Lioness', 'Zebra', 'Doe', 'Meera'];
+const meeraId = cast.indexOf('Meera');
+const pickerIds = cast.map((_, id) => id).filter(id => id !== meeraId);
 const gestures = [
   ['point', 'Point'], ['up', 'Thumbs up'], ['down', 'Thumbs down'], ['peace', 'Peace'], ['finger', 'Middle finger'],
 ];
@@ -13,7 +15,7 @@ const faces = new Map();
 
 function setupTable() {
   try { character = Number(localStorage.getItem('bluff_character')) || 0; } catch {}
-  if (!cast[character]) character = 0;
+  if (!pickerIds.includes(character)) character = 0;
   if (practice) $('player-note').textContent = 'Practice with three bots';
   pickCharacters();
   function changeMode(join) {
@@ -85,20 +87,15 @@ function setupTable() {
   setInterval(() => {
     if (reduced.matches || document.hidden || state?.finished) return;
     const face = ['glance', 'pout', 'scrunch'][expression++ % 3];
-    if (!state) {
-      const preview = $('characters').children[12].firstChild;
+    if (!state && character === meeraId) {
       const cover = $('cover-character');
-      preview.src = 'art/' + face + '.webp';
-      if (character === 12) {
-        cover.src = preview.src;
-        animate(cover, [{ rotate: '0deg' }, { rotate: '-2deg' }, { rotate: '0deg' }], 1450);
-      }
+      cover.src = 'art/' + face + '.webp';
+      animate(cover, [{ rotate: '0deg' }, { rotate: '-2deg' }, { rotate: '0deg' }], 1450);
       setTimeout(() => {
-        preview.src = 'art/player12.webp';
-        if (character === 12) cover.src = preview.src;
+        if (character === meeraId) cover.src = 'art/player' + meeraId + '.webp';
       }, 1650);
-    } else if (!window.world3D && state.phase === 'game') {
-      const meera = state.players.find(p => p.character === 12);
+    } else if (!window.world3D && state?.phase === 'game') {
+      const meera = state.players.find(p => p.character === meeraId);
       if (meera && meera.anger < 2 && $('pickup-overlay').hidden && $('reveal-overlay').hidden) expressionFor(meera.id, face);
     }
   }, 6900);
@@ -121,21 +118,31 @@ function pickCharacters(lobby = false) {
       animate(preview, [{ opacity: .3, translate: '0 12px' }, { opacity: 1, translate: '0 0' }], 230);
     }
   }
-  cast.forEach((name, i) => {
-    let button = area.children[i];
+  pickerIds.forEach((i, slot) => {
+    const name = cast[i];
+    let button = area.children[slot];
     if (!button) {
       button = document.createElement('button');
       button.type = 'button';
+      button.dataset.character = name;
       button.title = name;
       button.setAttribute('aria-label', name);
       button.innerHTML = '<img alt="" src="art/player' + i + '.webp">';
       button.onclick = () => {
+        // Read the live name so an Elements edit applies to this click only.
+        const choice = cast.findIndex(n => n.toLowerCase() === button.dataset.character?.trim().toLowerCase());
+        button.dataset.character = name;
+        if (choice < 0) return toast('Unknown character.');
         if (lobby) {
           const mine = state.players.find(p => p.id === myUid).character;
-          socket.emit('chooseCharacter', mine === i ? null : i);
+          socket.emit('chooseCharacter', mine === choice ? null : choice);
+        } else {
+          character = choice;
+          pickCharacters();
         }
-        else { character = i; pickCharacters(); }
-        try { localStorage.setItem('bluff_character', i); } catch {}
+        if (pickerIds.includes(choice)) {
+          try { localStorage.setItem('bluff_character', choice); } catch {}
+        }
       };
       area.append(button);
     }
