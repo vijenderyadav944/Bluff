@@ -21,7 +21,7 @@ const HOLD={
   wrap:{w:[.168,-.160,.058],f:[-.66,.75,-.04],i:[.75,.66,.08],curl:[.08,.24,.30],thumb:1},
   table:{w:[.30,-.150,.16],f:[-.42,-.10,.90],i:[-.9,.12,-.4],curl:[.16,.34,.30],thumb:0},
 };
-const STYLE={2:'wrap',5:'wrap',6:'wrap',3:'table',7:'table',9:'table',11:'table'};
+const STYLE={2:'wrap',5:'wrap',6:'wrap',3:'table',7:'table',9:'table',11:'table',12:'table'};
 // Shorter arms hold the cards closer.
 const NEAR={1:.075};
 const holdOf=(id,s) => HOLD[STYLE[id]==='wrap' ? 'wrap' : s>0 ? 'cradle' : STYLE[id] ?? 'pick'];
@@ -34,7 +34,7 @@ export function loadFigure(id) {
 }
 
 // The painted eyes cannot close, so draw the lids over them. Positions are in bind space.
-function skinShader(source, config, bind) {
+function skinShader(source, config, bind, meera) {
   const material = source.clone();
   const eyes = config.eyes ?? [[9,9],[9,9]], size = config.eyeSize ?? [1,1];
   const uniforms = {
@@ -42,12 +42,32 @@ function skinShader(source, config, bind) {
     uEyes: {value: new T.Vector4(...eyes[0], ...eyes[1])}, uEyeSize: {value: new T.Vector2(...size)},
     uLid: {value: new T.Color(config.lid ?? '#6b4a38')}, uFur: {value: new T.Color(config.fur ?? '#ffffff')},
     uTint: {value: config.fur ? 1 : 0},
+    uMood: {value: new T.Vector4()},
   };
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform mat4 uBind; varying vec3 vBind;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind=(uBind*vec4(position,1.)).xyz;');
+    // Work in the standing rig's coordinates before the head turns. The face
+    // landmarks are relative to the eye line on Meera's own sculpt.
+    if (meera) shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform vec4 uEyes,uMood;')
+      .replace('#include <skinning_vertex>', `
+        vec2 middle = (uEyes.xy + uEyes.zw) * .5;
+        vec2 p = (vBind.xy - middle) / (uEyes.z - middle.x);
+        if (vBind.z > .065 && abs(p.x)<2. && abs(p.y)<2.9) {
+          float mouth = exp(-p.x*p.x - 7.*pow(abs(p.y+1.8),2.));
+          float nose = exp(-3.*p.x*p.x - 6.*pow(abs(p.y+.92),2.));
+          float brow = exp(-3.*pow(abs(abs(p.x)-.86),2.) - 11.*pow(abs(p.y-.72),2.));
+          float eye = exp(-4.*pow(abs(abs(p.x)-1.),2.) - 5.*p.y*p.y);
+          vec3 delta = vec3(-.014*p.x, .005-.024*abs(p.x), .014)*mouth*uMood.x;
+          delta += vec3(-.006*p.x,.009,.003)*nose*uMood.y;
+          delta.y -= .025*p.y*eye*uMood.y;
+          delta.y += brow*(.011*uMood.z*sign(p.x)+.02*(abs(p.x)-1.)*uMood.w);
+          transformed += inverse(mat3(uBind))*delta;
+        }
+        #include <skinning_vertex>`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBind; uniform float uClose,uTint; uniform vec4 uEyes; uniform vec2 uEyeSize; uniform vec3 uLid,uFur;')
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -63,7 +83,7 @@ function skinShader(source, config, bind) {
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.012,.012),lash*.9);
         }`);
   };
-  material.customProgramCacheKey = () => 'bluff-skin';
+  material.customProgramCacheKey = () => meera ? 'bluff-meera' : 'bluff-skin';
   material.userData.uniforms = uniforms;
   return material;
 }
@@ -142,7 +162,7 @@ export function createFigure(id, first=false) {
       mesh.bind(new T.Skeleton(skeleton.bones.map(b=>pose.bones.get(b.name)),skeleton.boneInverses),original.bindMatrix);
       const bind=new T.Matrix4().multiplyMatrices(mesh.skeleton.bones[0].matrixWorld,mesh.skeleton.boneInverses[0]);
       if (mesh.material.map) {
-        mesh.material=skinShader(mesh.material,config,bind);
+        mesh.material=skinShader(mesh.material,config,bind,id===12);
         uniforms=mesh.material.userData.uniforms;
       } else mesh.material=mesh.material.clone();
       mesh.frustumCulled=false;
@@ -256,8 +276,10 @@ export function createFigure(id, first=false) {
     const {anger=0,turn=false,lean=0}=state;
     const closeGrip=first?clamp(state.closeGrip??0):0;
     const breath=sin(t*(1.55+anger*.2)+id);
-    cardAnchor.position.set(.002*sin(t*.8+id),(first?1:1.0)+breath*.002-.04*closeGrip,first ? .67-.15*closeGrip : .43-(NEAR[id] ?? 0));
-    cardAnchor.rotation.set(first ? .52 : .17,.014*sin(t*.7+id),.008*breath);
+    // A one-handed fan sits to the holding side, leaving the free hand on the rail.
+    const oneHand = !first && STYLE[id] === 'table';
+    cardAnchor.position.set((oneHand ? .092 : 0)+.002*sin(t*.8+id),1+breath*.002-.04*closeGrip,first ? .67-.15*closeGrip : .43-(NEAR[id] ?? 0));
+    cardAnchor.rotation.set(first ? .52 : .17,.014*sin(t*.7+id)-(oneHand ? .17 : 0),.008*breath);
     neckAnchor.position.set(0,1.42,0);
     if (!pose) return;
     pose.D.clear(); pose.P.clear();
@@ -290,9 +312,16 @@ export function createFigure(id, first=false) {
     pose.apply();
     const cycle=(t+id*.731)%(4.1+.28*(id%5));
     const blink=t ? max(0,1-Math.abs(cycle-2.1)/.11) : 0;
-    const rest=state.face==='scrunch' ? .5 : state.face==='pout' ? .12 : .1+anger*.11;
+    const rest=id===12 ? .025 : .025+anger*.11;
     closed+=(rest-closed)*.12;
     uniforms.uClose.value=max(closed,blink*.86);
+    if (id===12) {
+      const mood=uniforms.uMood.value;
+      mood.x+=((state.face==='pout'?1:0)-mood.x)*.16;
+      mood.y+=((state.face==='scrunch'?1:0)-mood.y)*.18;
+      mood.z+=((state.face==='glance'?1:0)-mood.z)*.14;
+      mood.w+=((state.face==='angry'?1:anger/4)-mood.w)*.14;
+    }
     if (tail) tail.rotation.set(.25,.12*sin(t*.6+id),.1+.09*sin(t*.9+id)+anger*.05*sin(t*5));
   }
   Object.assign(body.userData,{cardAnchor,neckAnchor,update,ready});

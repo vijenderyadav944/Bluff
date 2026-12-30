@@ -144,10 +144,22 @@ async function finish(doc, scene, id, name, config = {}) {
   const before = triangles(doc);
   await doc.transform(unpartition(), weld());
   // The body can lose most of its triangles. Hands are looked at closely, so they keep more, and claws keep all.
-  const budget = { Body: [24000, .0006], Hands: [8000, .002] };
+  const budget = { Body: [name === 'meera' ? 32000 : 24000, .0006], Hands: [8000, .002] };
   for (const mesh of doc.getRoot().listMeshes()) if (budget[mesh.getName()]) for (const primitive of mesh.listPrimitives()) {
     const [limit, error] = budget[mesh.getName()];
-    simplifyPrimitive(primitive, { simplifier: MeshoptSimplifier, ratio: Math.min(1, limit * 3 / primitive.getIndices().getCount()), error, lockBorder: false });
+    let simplifier = MeshoptSimplifier;
+    if (name === 'meera' && mesh.getName() === 'Body') {
+      // Position alone doesn't preserve the edges of the swimsuit and its piping.
+      const colors = primitive.getAttribute('COLOR_0').getArray();
+      MeshoptSimplifier.useExperimentalFeatures = true;
+      simplifier = {
+        ...MeshoptSimplifier,
+        simplify: (indices, positions, stride, target, tolerance, flags) =>
+          MeshoptSimplifier.simplifyWithAttributes(indices, positions, stride, colors, 3,
+            [.18, .18, .18], null, target, tolerance, flags),
+      };
+    }
+    simplifyPrimitive(primitive, { simplifier, ratio: Math.min(1, limit * 3 / primitive.getIndices().getCount()), error, lockBorder: false });
   }
   await doc.transform(prune());
   // Textures over 256 px belong to the body. The tail was already reduced above.

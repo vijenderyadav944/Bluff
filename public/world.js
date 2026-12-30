@@ -1,4 +1,5 @@
 import * as T from './vendor/three.module.min.js';
+import manifest from './bar/manifest.js';
 import { buildBar, piece, paint } from './bar.js';
 import { createFigure, hasFigure, loadFigure, gestureIcons } from './figure.js';
 import { createStandee, loadStandee } from './standee.js';
@@ -21,6 +22,12 @@ const now = () => performance.now() / 1000;
 const TABLE = .78;
 
 function cardBack() {
+  if (manifest.textures.cardBack) {
+    const back = new T.TextureLoader().load(manifest.textures.cardBack);
+    back.colorSpace = T.SRGBColorSpace;
+    back.anisotropy = 8;
+    return back;
+  }
   return paint(256, 360, (c, w, h) => {
     c.fillStyle = '#fff0ce';
     c.fillRect(0, 0, w, h);
@@ -56,7 +63,7 @@ function createTable(renderer) {
   renderer.shadowMap.enabled=true;
   renderer.shadowMap.type=T.PCFShadowMap;
   renderer.toneMapping=T.ACESFilmicToneMapping;
-  renderer.toneMappingExposure=1.12;
+  renderer.toneMappingExposure=1.02;
   const bar=buildBar(scene,renderer);
   const rigs = new Map();
   const card = new T.Mesh(new T.BoxGeometry(.118,.166,.0022),

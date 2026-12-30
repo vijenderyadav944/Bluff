@@ -221,8 +221,13 @@ export function buildBar(scene,renderer) {
   slab(walnut,.665,.055,1.2,.85);
   const lip=add(new T.TorusGeometry(1,.022,12,120),walnut,0,.762,0,PI/2);
   lip.scale.set(1.279,.919,.9);
-  const top=add(new T.CircleGeometry(1,96),surface('tabletop',1,1,{roughness:.5}),0,TABLE,0,-PI/2);
+  const top=add(new T.CircleGeometry(1,96),surface('tabletop',1,1,{roughness:.61}),0,TABLE,0,-PI/2);
   top.scale.set(1.272,.912,1);
+  // Recessed double inlay around the playing surface.
+  for (const r of [.91,.926]) {
+    const ring=add(new T.RingGeometry(r,r+.003,144),brass,0,TABLE+.0004,0,-PI/2);
+    ring.scale.copy(top.scale);
+  }
   const mark=add(plane(.62,.62),new T.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:.5,map:canvas(256,256,c=>{
     c.strokeStyle=c.fillStyle='#160804'; c.lineWidth=3;
     for (const r of [118,108]) { c.beginPath(); c.arc(128,128,r,0,2*PI); c.stroke(); }
@@ -233,18 +238,18 @@ export function buildBar(scene,renderer) {
   slab(walnut,.12,.05,.34,.34); slab(walnut,.05,.1,.48,.48); slab(brass,.05,.012,.486,.486); slab(brass,.6,.03,.19,.19);
 
   /* Light: one shadowed pool over the table, small coloured sources behind. */
-  scene.add(new T.HemisphereLight(0xffd9b8,0x4a2618,.7));
-  const key=new T.SpotLight(0xffd6a0,27,7,1.1,.8,1.7);
+  scene.add(new T.HemisphereLight(0xffe7d6,0x523647,.72));
+  const key=new T.SpotLight(0xffdfba,15,7,1.1,.78,1.7);
   key.position.set(0,2.45,.06); key.target.position.set(0,.6,-.05);
   key.castShadow=true;
   key.shadow.mapSize.set(1024,1024);
   key.shadow.camera.near=.3; key.shadow.camera.far=5;
   key.shadow.bias=-.0012; key.shadow.normalBias=.026; key.shadow.radius=1.6;
-  const fill=new T.PointLight(0xffd2a6,4.2,5.5,1.5); fill.position.set(0,2.15,1.9);
-  const shelf=new T.PointLight(0xff9a3d,9,4.6,1.6); shelf.position.set(0,2,-3.35);
+  const fill=new T.PointLight(0xffefd9,3.4,5.5,1.5); fill.position.set(-.66,1.95,1.85);
+  const shelf=new T.PointLight(0xff9a3d,4.8,4.6,1.6); shelf.position.set(0,2,-3.35);
   const red=new T.PointLight(0xff2a24,7,4.4,1.7); red.position.set(0,2.5,-3.2);
   const stage=new T.PointLight(0xffb060,7,4,1.7); stage.position.set(3.4,2.3,-2.7);
-  const rim=new T.DirectionalLight(0xffa765,1.15); rim.position.set(1.2,2.2,-3.4);
+  const rim=new T.DirectionalLight(0xffbb85,1.65); rim.position.set(1.7,1.4,-3.4);
   scene.add(key,key.target,fill,shelf,red,stage,rim);
 
   const warm=halo('#ffb35c'), ruby=halo('#ff3a30');
@@ -274,7 +279,9 @@ export function buildBar(scene,renderer) {
     for (const y of SHELVES) for (let i=0;i<13;i++) {
       n++;
       if ((n*7)%11===0) continue;
-      bottles[kinds[(n*5+(n>>2))%4]].push(M(-1.5+i*.25+.03*sin(n*9),y,-4.07+.03*cos(n*5),n,.98));
+      const x=-1.5+i*.25+.04*sin(n*9);
+      bottles[kinds[(n*5+(n>>2))%4]].push(M(x,y,-4.07+.03*cos(n*5),n,1.06+.22*sin(n*2.4)));
+      if (i<12 && n%3!==1) bottles[kinds[n%4]].push(M(x+.11,y,-4.01,n*.8,.72+.19*cos(n)));
     }
     const room=merge([
       ['prop-back-bar',[M(0,0,-4.1)]],['prop-bar-counter',[M(0,0,-2.95)]],

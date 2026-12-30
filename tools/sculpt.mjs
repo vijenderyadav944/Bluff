@@ -78,7 +78,10 @@ export async function sculpt(file, name, spec, rig) {
   /* inflate: solve a membrane over the outline; its square root is a round cross-section */
   const gw = Math.floor(half / G), gh = Math.floor(H / G);
   const f = new Float32Array(gw * gh), u = new Float32Array(gw * gh);
-  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) f[y * gw + x] = soft[y * G * W + x * G] - .5;
+  for (let y = 0; y < gh; y++) for (let x = 0; x < gw; x++) {
+    const outline = soft[y * G * W + x * G] - .5;
+    f[y * gw + x] = spec.profile?.(x * G / S, y * G / S, outline) ?? outline;
+  }
   for (let n = 0; n < 900; n++) for (let y = 1; y < gh - 1; y++) for (let x = 1 + ((y + n) & 1); x < gw - 1; x += 2) {
     const i = y * gw + x;
     if (f[i] > 0) u[i] += 1.9 * ((u[i - 1] + u[i + 1] + u[i - gw] + u[i + gw] + 2 * G * G) / 4 - u[i]);
@@ -176,15 +179,25 @@ export async function sculpt(file, name, spec, rig) {
     if (spec.depthAt) z = spec.depthAt(x / S, y / S, { z: z / S, front, head, arm, leg, torso }) * S;
     return z;
   };
+  const patch = 24, white = [patch * 1.5 / W, patch / 2 / H];
+  const addWeights = w => {
+    const top = Object.entries(w).sort((p, q) => q[1] - p[1]).slice(0, 4);
+    const sum = top.reduce((s, e) => s + e[1], 0);
+    for (let i = 0; i < 4; i++) {
+      joints.push(top[i] ? boneIndex.get(top[i][0]) : 0);
+      weight.push(top[i] ? top[i][1] / sum : 0);
+    }
+  };
   const vertex = (x, y, h, front) => {
     const w = weights(x, y), head = w.Head ?? 0, z = surface(x, y, h, front, w);
     pos.push(...warp(x, y, z, head));
     const xb = front ? x : bx - (x - cx);
     const reach = (qx, qy) => { const X = front ? qx : cx - (qx - bx); return Math.abs(surface(X, qy, u[clamp(Math.round(qy / G), 0, gh - 1) * gw + clamp(Math.round(X / G), 0, gw - 1)], front)); };
-    uv.push(...inner(xb, y, Math.abs(z), reach, head));
-    const top = Object.entries(w).sort((p, q) => q[1] - p[1]).slice(0, 4), sum = top.reduce((s, e) => s + e[1], 0);
-    for (let i = 0; i < 4; i++) { joints.push(top[i] ? boneIndex.get(top[i][0]) : 0); weight.push(top[i] ? top[i][1] / sum : 0); }
-    colour.push(1, 1, 1);
+    const tint = spec.surfaceColor?.(x / S, y / S, z / S, front);
+    uv.push(...(tint ? white : inner(xb, y, Math.abs(z), reach, head)));
+    addWeights(w);
+    if (tint) colour.push(tint.r, tint.g, tint.b);
+    else colour.push(1, 1, 1);
     return pos.length / 3 - 1;
   };
   const rim = new Map(); // front vertex -> back vertex at the same place
@@ -247,24 +260,52 @@ export async function sculpt(file, name, spec, rig) {
     world.set(b.name, new T.Matrix4().compose(p, q, one));
   }
 
-  const patch = 24, base = pos.length / 3, white = [patch * 1.5 / W, patch / 2 / H];
-
-  /* horns, beaks, long ears, hats: small meshes that ride on one bone */
   const extraNormals = [];
+  // Split the material boundary. Otherwise triangles sample a streak through
+  // the atlas between the neutral swatch and the portrait.
+  if (spec.surfaceColor) {
+    const copies = new Map();
+    const plain = i => uv[2*i] === white[0] && uv[2*i+1] === white[1];
+    for (let i = 0; i < index.length; i += 3) {
+      if (!plain(index[i]) && !plain(index[i+1]) && !plain(index[i+2])) continue;
+      for (let j = i; j < i+3; j++) {
+        const v = index[j];
+        if (plain(v)) continue;
+        if (!copies.has(v)) {
+          copies.set(v, pos.length / 3);
+          pos.push(...pos.slice(v*3, v*3+3));
+          extraNormals.push(...A.fromArray(normal, v*3).normalize());
+          weight.push(...weight.slice(v*4, v*4+4));
+          joints.push(...joints.slice(v*4, v*4+4));
+          uv.push(...white);
+          colour.push(...new T.Color(spec.hand));
+        }
+        index[j] = copies.get(v);
+      }
+    }
+  }
+
+  /* Accessories can follow a single bone or deform with the body. */
   const toBind = (x, y, z = 0, onHead = true) => new T.Vector3(...warp(x * S, y * S, z * S, onHead ? 1 : 0));
   for (const { bone, geometry, color = '#ffffff' } of await spec.extras?.({ T, at: toBind, unit: k * S, headScale: hs }) ?? []) {
     const start = pos.length / 3, g = geometry, c = new T.Color(color);
     if (!g.attributes.normal) g.computeVertexNormals();
     for (let i = 0; i < g.attributes.position.count; i++) {
-      pos.push(...A.fromBufferAttribute(g.attributes.position, i)); extraNormals.push(...A.fromBufferAttribute(g.attributes.normal, i));
-      uv.push(...white); joints.push(boneIndex.get(bone), 0, 0, 0); weight.push(1, 0, 0, 0);
+      pos.push(...A.fromBufferAttribute(g.attributes.position, i)); extraNormals.push(...B.fromBufferAttribute(g.attributes.normal, i));
+      uv.push(...white);
+      if (bone) {
+        joints.push(boneIndex.get(bone), 0, 0, 0); weight.push(1, 0, 0, 0);
+      } else {
+        // Tailored details share the body's spine and limb weights at each vertex.
+        addWeights(weights(cx + A.x / k, floor - A.y / k));
+      }
       const t = g.attributes.color; colour.push(...(t ? [c.r * t.getX(i), c.g * t.getY(i), c.b * t.getZ(i)] : [c.r, c.g, c.b]));
     }
     index.push(...(g.index ? Array.from(g.index.array) : Array.from({ length: g.attributes.position.count }, (_, i) => i)).map(i => i + start));
   }
   const normals = new Float32Array(pos.length);
   for (let i = 0; i < count; i++) { A.fromArray(normal, i * 3).normalize(); A.toArray(normals, i * 3); }
-  normals.set(extraNormals, base * 3);
+  normals.set(extraNormals, count * 3);
 
   const rgb = new T.Color(spec.hand).getRGB({}, T.SRGBColorSpace);
   // Bring both drawings to the same colour where they meet, so the side seam disappears.

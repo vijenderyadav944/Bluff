@@ -232,29 +232,30 @@ export default {
       "url": "bar/cast-doe.e4fedfc3.glb"
     },
     "12": {
-      "scale": 1.17,
+      "scale": 1.19,
       "lid": "#cc8250",
       "eyes": [
         [
-          -0.0457,
-          1.5713
+          -0.0432,
+          1.5642
         ],
         [
-          0.0508,
-          1.5759
+          0.0481,
+          1.5686
         ]
       ],
       "eyeSize": [
-        0.0257,
-        0.0133
+        0.0243,
+        0.0126
       ],
-      "url": "bar/cast-meera.e65eb546.glb"
+      "url": "bar/cast-meera.26882120.glb"
     }
   },
   "textures": {
-    "tabletop": "bar/tex-tabletop.138433b2.webp",
-    "floor": "bar/tex-floor.096fd6eb.webp",
-    "brick": "bar/tex-brick.376c8a8f.webp"
+    "tabletop": "bar/tex-tabletop.3a57037f.webp",
+    "floor": "bar/tex-floor.1f6addf4.webp",
+    "brick": "bar/tex-brick.376c8a8f.webp",
+    "cardBack": "bar/card-back.55618d29.webp"
   },
   "props": "bar/props.3790b5f2.glb"
 };

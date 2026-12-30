@@ -48,7 +48,7 @@ The 2D cast art in `public/art` is strong. The 3D cast does not look like the sa
 | 925 separate draw calls for the room, against a target under 250 | Merge and instance | Me |
 | The live lounge has better lamps, booths and shelves than the new bar | Keep the brick and wood bar, and bring in the amber sconces, leather booth and lit shelves | Both |
 
-**Keep as they are:** the piano, the guitar, the neon sign, the table shape, the home screen art, the five gesture icons and all 2D portraits except Meera's.
+**Keep as they are:** the piano, the guitar, the neon sign, the table shape, the home screen art, the five gesture icons and all 2D portraits.
 
 ### Sound
 
@@ -360,14 +360,14 @@ Do not include: playing cards, chair, table, weapons, cigarettes, text, logos, e
 ### Meera · batch 1
 
 **Files:** `12-meera.glb` and `12-meera-rigged.fbx`
-**Attach:** `public/art/player12.webp` cropped to the head only. The outfit in that image is not the one we want.
+**Attach:** `public/art/player12.webp` for the face, hair and outfit. The dress in `12-meera-views.png` is a shared modelling template for the cast. The game builds Meera’s swimwear in `tools/cast/12-meera.mjs`.
 
 ```text
 Full-body character reference for 3D modelling. The attached images show the character: keep the same face, colours and personality.
 
-Character: an original adult Indian woman in her early thirties, warm brown skin, confident and playful expression, dark brown eyes, small red bindi, long black hair in a single braid hanging straight down the back. She must not resemble any real person.
-Outfit: ruby red knee-length evening dress with wide shoulder straps and a modest neckline, gold jhumka earrings, thin gold bangles, gold low heels.
-Jaw, neck and shoulders are one continuous skin surface in one skin tone. The braid does not touch the shoulders. The skirt ends just above the knee, and the legs are clearly separated below the hem.
+Character: an original adult Indian woman in her early thirties, warm brown skin, confident and playful expression, dark brown eyes, small red bindi, long black hair in loose waves with a side part. She must not resemble any real person.
+Outfit: burgundy two-piece halter bikini with gold floral embroidery and matching briefs, gold pendant, gold jhumka earrings, thin gold bangles, gold low heels.
+Jaw, neck and shoulders are one continuous skin surface in one skin tone. Keep the legs clearly separated.
 
 Pose: standing upright in a symmetrical A-pose, facing the camera directly. Arms straight and held about 45 degrees away from the body, not touching the torso. Palms facing down, five separate fingers on each hand, slightly spread. Feet shoulder-width apart, both shoes fully visible. Head level. Neutral expression, mouth closed, both eyes open and looking straight ahead.
 
@@ -389,10 +389,10 @@ A single [ringed grey and black raccoon / bushy orange fox with white tip / thic
 
 ### Meera portraits · batch 2
 
-Her current art does not match the evening look in the plan. Make these after her front image is approved, and attach that image each time. Save as 768 × 768 with a transparent background: `player12`, `angry12`, `seat12`, `glance`, `pout`, `scrunch`. Also attach `public/art/player1.webp` for style.
+Keep the existing portraits as the reference for her look. For any future variants, attach her approved front image each time. Save as 768 × 768 with a transparent background: `player12`, `angry12`, `seat12`, `glance`, `pout`, `scrunch`. Also attach `public/art/player1.webp` for style.
 
 ```text
-The same adult woman in the same ruby evening dress, matching the painting style, warm rim light and crop of the second attached image. Waist-up portrait, holding a fan of playing cards with plain burgundy backs. Expression: [relaxed confident smile / furious glare with a clenched fist / sideways glance with a raised brow / playful pout / scrunched nose, amused]. Transparent background, no text.
+The same adult woman in the same burgundy and gold bikini, matching the painting style, warm rim light and crop of the second attached image. Waist-up portrait, holding a fan of playing cards with plain burgundy backs. Expression: [relaxed confident smile / furious glare with a clenched fist / sideways glance with a raised brow / playful pout / scrunched nose, amused]. Transparent background, no text.
 ```
 
 For `seat12`, replace the crop and expression with: *full figure seated in a burgundy leather wingback chair, legs crossed, relaxed*, and attach `public/art/seat1.webp` instead.
@@ -664,7 +664,7 @@ I build breathing, looking around, holding cards, throwing, slamming and all fiv
 
 ## Two choices I made
 
-- **Clothes follow the 2D art, not the plan's wardrobe table.** Fox gets the plum suit, Bear the shirt and braces, Panther the suit. The home screen and picker already show those. Meera is the exception and follows the plan.
+- **Clothes follow the 2D art, not the plan's wardrobe table.** Fox gets the plum suit, Bear the shirt and braces, Panther the suit. The home screen and picker already show those. Meera wears the burgundy and gold bikini from her portrait.
 - **Dresses end above the knee.** Floor-length skirts tear when a rigged character sits down.
 
 The extra outfits and the *Last Orders* mode are left out because the plan schedules them after the core game.

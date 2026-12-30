@@ -1,5 +1,6 @@
 // Points are pixels on a 900 px tall front/back drawing. See sculpt.mjs.
-// The head, neck and skirt get their own depth profiles. Hair, ears, jhumkas and bangles are real geometry.
+// The head, neck and limbs get their own depth profiles. Hair, ears, jhumkas and bangles are real geometry.
+import { Color } from 'three';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
@@ -78,9 +79,99 @@ const headDepth = (x, y, front) => {
   return z * step(0, .25, round);
 };
 
-/* skirt: thin at the lap, so the front folds over the thighs instead of through the waist */
-const lap = curve([[270, 51], [300, 48], [335, 44], [370, 42], [400, 41], [450, 42], [520, 46], [577, 48], [600, 60]]);
-const seat = curve([[270, 45], [300, 43], [335, 46], [390, 55], [430, 54], [500, 46], [577, 44], [600, 60]]);
+// The source sheet supplies the face, arms and shoes. Construct the fitted
+// suit in bind space so its edges follow the torso when the player leans.
+const radius = curve([[190,70],[220,73],[252,72],[270,69],[296,59],[320,54],[340,55],[372,69],[398,78],[422,80],[445,81],[486,82],[530,84],[560,86],[586,88]]);
+const gap = curve([[437,0],[444,4],[458,6],[500,12],[554,17],[590,23]]);
+const frontDepth = curve([[165,23],[180,29],[200,41],[225,50],[252,52],[285,46],[324,40],[360,42],[400,48],[435,44]]);
+const backDepth = curve([[165,25],[180,29],[210,42],[245,46],[285,42],[325,39],[350,42],[391,53],[422,57],[445,53]]);
+function profile(x, y, original) {
+  const d = abs(x - CX);
+  // The inner forearm passes within 115 units of the centre at elbow height.
+  if (y < 292 || y > 584 || d > (y < 390 ? 104 : 144)) return original;
+  // Outer edge and the inner thigh are independent contours below the hips.
+  const edge = min(radius(y) - d, y < 437 ? 50 : d - gap(y));
+  return mix(original, clamp(edge, -.5, .5), step(292, 310, y) * (1 - step(575, 584, y)));
+}
+function trunkZ(dx, y, front) {
+  const u = abs(dx), r = radius(y), cross = tube(dx, r) / r;
+  let z = (front ? frontDepth : backDepth)(y) * cross;
+  if (front) {
+    z += 15 * bell(u - 32, 26) * bell(y - 249, 30) * cross;
+    z -= 2 * bell(dx, 4) * bell(y - 344, 4);
+  }
+  const inner = gap(y), thigh = (r - inner) / 2;
+  const depth = tube(u - inner - thigh, thigh) * mix(1.34, 1, step(420, 580, y));
+  return (front ? 1 : -1) * mix(z, depth, step(397, 456, y));
+}
+const gold = new Color('#efb956'), wine = new Color('#82162a'), garnet = new Color('#a52234');
+const skinTone = new Color('#dc905b');
+const neckline = x => 218 + .036 * (x - 41) ** 2;
+const strap = y => 23 + .44 * (y - 175);
+const belt = t => 380 - 14 * t * t;
+const hem = t => 446 - 58 * t ** 1.3;
+function surfaceColor(x, y, z, front) {
+  const dx = x - CX, u = abs(dx), t = min(1, u / radius(y));
+  if (y < 169 || y > 598) return null;
+  const skin = skinTone.clone().multiplyScalar(.89 + .11 * bell(dx, 63) - .1 * bell(y - 286, 9) - .16 * bell(dx, 4) * bell(y - 344, 4));
+  if (u > radius(y) + (y > 263 ? 3 : -6)) return skinTone;
+  const top = front ? min(253, neckline(u)) : 263;
+  const tie = abs(u - (front ? strap(y) : 24 + .24 * (y - 175)));
+  const lower = belt(t), bottom = hem(t);
+  if (y <= (front ? 231 : 265) && tie < 4.6) return tie > 3.1 ? gold : wine;
+  if ((y >= top && y < 279) || (y >= lower && y <= bottom)) {
+    if (abs(y - lower) < 2 || abs(y - 277) < 1.6) return gold;
+    return wine.clone().lerp(garnet, .32 + .25 * cos(dx * .25 + y * .08));
+  }
+  return skin;
+}
+
+// Piping and embroidered leaf sprays are narrow, skinned 3D seams, so they
+// remain sharp when the texture atlas is reduced for the browser.
+function finery(T, at, unit, list) {
+  const chain = '#ffd179', shade = '#ad6122';
+  const line = (points, r, color = chain) => {
+    const path = new T.CatmullRomCurve3(points);
+    list.push({ geometry: new T.TubeGeometry(path, points.length * 2, r * unit, 5), color });
+  };
+  const bead = (p, r, color) => {
+    const g = new T.SphereGeometry(r * unit, 10, 8);
+    g.translate(...p); list.push({ geometry:g, color });
+  };
+  const seq = (n, f) => Array.from({ length:n + 1 }, (_, i) => f(i / n));
+  const on = (dx, y, lift = 1.6) => at(CX + dx, y, trunkZ(dx, y, true) + lift, false);
+  line(seq(24, t => {
+    const x = 76 * (t - .5);
+    return on(x, 212 - 29 * (x / 38) ** 2, 2);
+  }), .86);
+  bead(on(0, 213, 3), 5.5, shade);
+  bead(on(0, 213, 4), 5, chain);
+  bead(on(0, 213, 7), 2.7, '#ab1626');
+  for (const s of [-1, 1]) {
+    const surface = (x, y) => on(x * s, y);
+    line(seq(20, t => surface(62*t, min(253, neckline(62*t)))), 1.35);
+    line(seq(16, t => surface(62*t, 277)), 1.4);
+    for (const shift of [-3,3]) line(seq(10, t => {
+      const y = 181 + 38*t;
+      return surface(strap(y)+shift, y);
+    }), .8);
+    line(seq(16, t => {
+      const y = belt(t*.93);
+      return surface(t*.93*radius(y), y);
+    }), 1.5);
+    for (const [x, y, size] of [[33,272,1],[15,272,.54],[51,272,.65],[20,408,.64],[44,393,.45]]) {
+      const floral = (a,b) => surface(x+a*size,y-b*size);
+      line([floral(0,0),floral(-1,15),floral(0,29)], .92*size);
+      for (const dir of [-1,1]) for (let i = 0; i < 3; i++) {
+        const h = 4 + 8*i, w = dir * (9 - 1.5*i);
+        line([floral(0,h),floral(w*.65,h+2),floral(w,h+6),floral(w*.46,h+5),floral(0,h)], 1.1*size);
+      }
+      bead(floral(0,31), 2.1*size, chain);
+    }
+  }
+  bead(on(0,264,2),4.4,chain);
+  bead(on(0,264,5),2.4,'#8b1426');
+}
 
 /* hair shell: strands run from the parting to the nape */
 const hairline = [[388, 850], [352, 720], [318, 625], [318, 520], [368, 462], [404, 405], [414, 335], [455, 316], [520, 322], [600, 304], [642, 350], [690, 415], [735, 485], [758, 560], [752, 640], [724, 720], [672, 850]]
@@ -95,6 +186,42 @@ const insideFace = (x, y) => { // signed distance, positive on the face
   });
   return odd ? d : -d;
 };
+// Sculpt the side part and loose waves in locks with tapered tips. The crown
+// turns with the head, while the long locks below the nape follow the spine.
+function waves(T, at, unit, list) {
+  const dark = new Color('#1d1114'), light = new Color('#6b4030');
+  function lock(points, width, head, offset) {
+    const path = new T.CatmullRomCurve3(points.map(([x,y,z]) => at(CX+x,y,z,head)));
+    const n = points.length*4, sides = 12;
+    const g = new T.TubeGeometry(path, n, 1, sides);
+    const p = g.attributes.position, col = [];
+    for (let i=0; i<=n; i++) {
+      const t = i/n, center = path.getPointAt(t);
+      const r = width * unit * (.12 + .88 * sin(PI*t) ** .44);
+      for (let j=0; j<=sides; j++) {
+        const v = new T.Vector3().fromBufferAttribute(p, i*(sides+1)+j).sub(center);
+        const angle = j*2*PI/sides + offset + t*1.9;
+        v.multiplyScalar(r*(1 + .09*cos(4*angle))).add(center);
+        p.setXYZ(i*(sides+1)+j, ...v);
+        const glint = .34 + .18*cos(5*angle) + .19*sin(angle*3) + .23*cos(13*t+offset);
+        col.push(...dark.clone().lerp(light,clamp(glint)));
+      }
+    }
+    g.setAttribute('color',new T.Float32BufferAttribute(col,3));
+    g.computeVertexNormals();
+    list.push({geometry:g, bone:head?'Head':null});
+  }
+  lock([[21,52,39],[2,36,45],[-26,42,44],[-39,70,40],[-54,89,25],[-59,117,6],[-46,152,-9]],16,true,0);
+  lock([[16,38,24],[-9,30,30],[-46,50,20],[-63,92,1],[-52,121,-18],[-60,157,-29],[-49,176,-42]],18,true,1);
+  lock([[18,44,32],[37,56,38],[49,88,22],[53,114,-3],[43,146,-20]],12,true,2);
+  for (const s of [-1,1]) {
+    for (let i=0; i<5; i++) {
+      const x = s*(8+i*10), z = -72+i*6;
+      lock([[x*.7,88,-48],[x,135,z],[x+7,179,z-2],[x-5,212,z-5],[x+6,247,z-10],[x-6,279,z-8],[x+4,315-9*i,z+5]],17,false,i);
+    }
+  }
+}
+
 function hair({ T, at }) {
   const C = [356, 84, -6], N = 70, M = 19;
   const V3 = (...p) => new T.Vector3(...p), part = V3(20, -68, 12).normalize(), nape = V3(-1, 52, -40).normalize();
@@ -146,11 +273,11 @@ const paint = (T, g, pick) => { // vertex colours from a function of position an
 };
 
 export default {
-  scale: 1.17,
+  scale: 1.19,
   lid: '#cc8250',
   sheet: {
     center: CX, backCenter: 992, top: 14, floor: 875, height: 1.7,
-    headScale: 1.3, handScale: .86, hand: '#da8d55', split: 46,
+    headScale: 1.23, handScale: .83, hand: '#da8d55', split: 12,
     joints: {
       head: [355, 146], neck: [355, 170], shoulder: [284, 208], shoulderTop: [286, 178], armpit: [288, 264],
       elbow: [209, 310], wrist: [150, 411], hip: [316, 400], knee: [298, 625], ankle: [272, 805],
@@ -158,7 +285,7 @@ export default {
     eyes: [[337.2, 94.6], [374.8, 92.8]],
     eyeSize: [10, 5.2],
     depth: { torso: .72, head: .95, arm: .95, leg: .95 },
-    front: [[355, 240, 55, 38, 3]],
+    profile, surfaceColor,
     depthAt(x, y, { z, front, arm }) {
       if (z === 0) return 0; // the rim, shared by both halves
       const dx = x - CX;
@@ -168,30 +295,19 @@ export default {
         z = mix(h - Math.sign(h) * min(abs(h) * .5, 3) * under, z, step(172, 200, y));
       }
       const own = Math.sign(z);
-      if (arm > .5) { const a = armDepth(dx, y); z = mix(z, own * max(a.z, abs(z) * .3), step(62, 92, a.along)); }
-      else if (y > 271 && y < 585) {
-        const r = reachOf(dx, y), flat = mix(abs(z), (front ? lap : seat)(y) * tube(dx, r) / r, step(272, 288, y));
-        z = own * mix(flat, abs(z), step(568, 584, y));
-      } else if (y > 584) z = mix(z, own * max(legDepth(dx, y), abs(z) * .3), step(588, 604, y) * (1 - step(770, 800, y)));
-      if (!front) z -= 11 * exp(-((dx / 14) ** 4)) * step(105, 140, y) * (1 - step(380, 402, y));
+      if (arm > .5) { const a = armDepth(dx, y); z = mix(z, own * max(a.z, abs(z) * .8), step(62, 92, a.along)); }
+      else if (y > 169 && y < 600) {
+        const target = trunkZ(dx, y, front);
+        z = mix(z, target, step(169, 197, y) * (1 - step(578, 600, y)) * (1 - step(62, 76, abs(dx)) * (1 - step(250, 272, y))));
+      } else if (y >= 600) z = mix(z, own * max(legDepth(dx, y), abs(z) * .3), 1 - step(770, 800, y));
       return z;
     },
-    // The skirt bends over a longer stretch than trousers would, and its hem hangs a little beside the thighs.
     weightsAt(x, y, w) {
-      const armed = (w.RightArm ?? 0) + (w.LeftArm ?? 0) + (w.RightForeArm ?? 0) + (w.LeftForeArm ?? 0);
-      // The rim of the bodice and skirt sits a hair outside the drawing and would otherwise follow the arms.
-      const ours = y > 272 && (y > 577 || abs(x - CX) < reachOf(x - CX, y) + (y < 285 ? 2 : 6));
-      if (armed > .001 && !ours) return w;
-      if (y < 270 || y > 680) return w;
-      const names = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck'], heights = [394, 354, 303.4, 248.2, 170], out = {};
-      let i = 0; while (i < 3 && y < heights[i + 1]) i++;
-      const dx = x - CX, left = step(-46, 46, dx);
-      const droop = .2 * step(88, 135, abs(dx)) * step(470, 570, y) * (1 - step(576, 580, y));
-      const leg = step(384, 486, y) * (1 - droop), shin = step(588, 662, y);
-      for (const [side, v] of [['Right', leg * (1 - left)], ['Left', leg * left]]) { out[side + 'UpLeg'] = v * (1 - shin); out[side + 'Leg'] = v * shin; }
-      const t = clamp((heights[i] - y) / (heights[i] - heights[i + 1]));
-      out[names[i]] = (1 - leg) * (1 - t); out[names[i + 1]] = (1 - leg) * t;
-      return out;
+      // Keep thigh vertices out of the forearm envelope just below the hips.
+      if (y < 340 || y > 458 || abs(x - CX) > 103) return w;
+      const leg = step(367, 453, y), left = step(-12, 12, x - CX);
+      const spine = 1 - step(354, 394, y);
+      return { Spine: spine, Hips: (1 - spine) * (1 - leg), LeftUpLeg: left * leg, RightUpLeg: (1 - left) * leg };
     },
     extras({ T, at, unit, headScale }) {
       const u = unit * headScale, list = [{ bone: 'Head', geometry: hair({ T, at }) }];
@@ -222,6 +338,8 @@ export default {
         list.push({ bone: (s < 0 ? 'Right' : 'Left') + 'ForeArm', geometry: wrist });
         list.push({ bone: (s < 0 ? 'Right' : 'Left') + 'ForeArm', geometry: ring });
       }
+      finery(T, at, unit, list);
+      waves(T, at, unit, list);
       return list;
     },
   },

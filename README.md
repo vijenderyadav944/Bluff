@@ -32,6 +32,8 @@ name — your hand and seat are restored.
 
 ## Preview the table
 
+See the [first-person](docs/previews/table-first-person.jpg) and [overhead](docs/previews/table-overhead.jpg) camera views with the controls hidden. Inspect Meera’s [seated model](docs/previews/meera-angles.jpg) and [expressions](docs/previews/meera-expressions.jpg) under studio lighting.
+
 With Node 22 or newer, run `npm run preview` and open
 [practice mode](http://127.0.0.1:3000/?practice=1). Open a table to seat
 three bots. The preview binds to loopback and uses the same game rules
