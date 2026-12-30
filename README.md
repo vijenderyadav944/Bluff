@@ -6,6 +6,8 @@ the pile. The server is the single source of truth and never reveals hidden card
 
 **Made by Vijender.**
 
+Read the [After Hours implementation plan](docs/AFTER_HOURS_IMPLEMENTATION_PLAN.md) for the 3D bar, all 13 character skins, camera controls, multiplayer safeguards and release tests.
+
 ## Tech stack
 
 - **Node.js + Express** — HTTP server + serves the frontend
@@ -33,7 +35,8 @@ name — your hand and seat are restored.
 With Node 22 or newer, run `npm run preview` and open
 [practice mode](http://127.0.0.1:3000/?practice=1). Open a table to seat
 three bots. The preview binds to loopback and uses the same game rules
-as a regular room. Closing the practice host also disconnects the bots.
+as a regular room. If the practice host disconnects midgame, the bots pause
+for up to 90 seconds so the host can rejoin.
 For multiplayer use `npm start` and the normal room link.
 
 Choose a portrait before creating or joining. Each character occupies
@@ -43,7 +46,9 @@ can deal once all players have characters and at least three are seated.
 
 Move the mouse across the table or hold the left and right arrow keys to
 look around. Click or tap another player to send them a gesture. Everyone
-can see who sent it and who received it. Occasional idle waves are local.
+can see who sent it and who received it. Idle players breathe and glance
+around the table. Press **C** to switch cameras or **V** to look down in
+first person. Streamer mode hides the room code on screen and in the URL.
 
 Losing a challenge adds one bar of anger, up to three. Winning one removes
 a bar. Anger changes expressions and the speed and force of card throws.
