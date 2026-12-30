@@ -13,11 +13,41 @@ let lastThrow;
 let lastGesture = 0;
 const faces = new Map();
 
+function rememberCharacter(id) {
+  character = id;
+  try { localStorage.setItem('bluff_character', String(id)); } catch {}
+}
+
+function characterByName(value) {
+  const name = value?.trim().toLowerCase();
+  return cast.findIndex(n => n.toLowerCase() === name);
+}
+
 function setupTable() {
   try { character = Number(localStorage.getItem('bluff_character')) || 0; } catch {}
-  if (!pickerIds.includes(character)) character = 0;
+  if (!cast[character]) character = 0;
   if (practice) $('player-note').textContent = 'Practice with three bots';
   pickCharacters();
+  // Editing the displayed name in Elements doesn't fire an input event.
+  const label = $('character-name');
+  new MutationObserver(() => {
+    if (state || label.textContent === cast[character]) return;
+    const id = characterByName(label.textContent);
+    if (id >= 0) rememberCharacter(id);
+    pickCharacters();
+  }).observe(label, { childList: true, characterData: true, subtree: true });
+
+  // Keep the portrait attribute shortcut working too, without requiring a click.
+  for (const area of [$('characters'), $('lobby-characters')]) {
+    new MutationObserver(changes => {
+      if (area.hidden || area.closest('main').hidden) return;
+      for (const { target } of changes) {
+        if (target.matches('button') && characterByName(target.dataset.character) === meeraId) {
+          target.click();
+        }
+      }
+    }).observe(area, { attributes: true, attributeFilter: ['data-character'], subtree: true });
+  }
   function changeMode(join) {
     $('open-mode').setAttribute('aria-pressed', !join);
     $('join-mode').setAttribute('aria-pressed', join);
@@ -109,8 +139,10 @@ function look(amount) {
 function pickCharacters(lobby = false) {
   const area = $(lobby ? 'lobby-characters' : 'characters');
   const current = lobby ? state.players.find(p => p.id === myUid).character : character;
+  // Persist a lobby switch only once the server accepts the reservation.
+  if (lobby && current !== null && current !== character) rememberCharacter(current);
   if (!lobby) {
-    $('character-name').textContent = cast[current];
+    if ($('character-name').textContent !== cast[current]) $('character-name').textContent = cast[current];
     const preview = $('cover-character');
     preview.parentElement.hidden = current === 0;
     if (current !== 0) {
@@ -125,31 +157,33 @@ function pickCharacters(lobby = false) {
       button = document.createElement('button');
       button.type = 'button';
       button.dataset.character = name;
-      button.title = name;
-      button.setAttribute('aria-label', name);
-      button.innerHTML = '<img alt="" src="art/player' + i + '.webp">';
+      button.innerHTML = '<img alt="">';
       button.onclick = () => {
-        // Read the live name so an Elements edit applies to this click only.
-        const choice = cast.findIndex(n => n.toLowerCase() === button.dataset.character?.trim().toLowerCase());
-        button.dataset.character = name;
+        const choice = characterByName(button.dataset.character);
         if (choice < 0) return toast('Unknown character.');
         if (lobby) {
+          button.dataset.character = name;
           const mine = state.players.find(p => p.id === myUid).character;
           socket.emit('chooseCharacter', mine === choice ? null : choice);
         } else {
-          character = choice;
+          rememberCharacter(choice);
           pickCharacters();
-        }
-        if (pickerIds.includes(choice)) {
-          try { localStorage.setItem('bluff_character', choice); } catch {}
         }
       };
       area.append(button);
     }
+    // Keep the edited portrait consistent if clicked again. Restore it when
+    // another character is picked. Fresh pages always list the public cast.
+    const edited = !lobby && current === meeraId && characterByName(button.dataset.character) === meeraId;
+    const shown = edited ? meeraId : i;
+    if (!edited && button.dataset.character !== name) button.dataset.character = name;
+    button.setAttribute('aria-label', cast[shown]);
+    const src = 'art/player' + shown + '.webp';
+    if (button.firstChild.getAttribute('src') !== src) button.firstChild.src = src;
     const owner = lobby && state.players.find(p => p.character === i);
     button.disabled = lobby && (owner ? owner.id !== myUid : current !== null);
-    button.title = owner ? (owner.id === myUid ? 'Release ' + name : name + ' is taken by ' + owner.name) : name;
-    button.setAttribute('aria-pressed', i === current);
+    button.title = owner ? (owner.id === myUid ? 'Release ' + name : name + ' is taken by ' + owner.name) : cast[shown];
+    button.setAttribute('aria-pressed', shown === current);
   });
 }
 
