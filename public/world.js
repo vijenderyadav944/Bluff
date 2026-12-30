@@ -3,6 +3,7 @@ import manifest from './bar/manifest.js';
 import { buildBar, piece, paint } from './bar.js';
 import { createFigure, hasFigure, loadFigure, gestureIcons } from './figure.js';
 import { createStandee, loadStandee } from './standee.js';
+import { seatAngle } from './seating.mjs';
 
 const options = new URLSearchParams(location.search);
 const drinks = ['glass-rocks','glass-rocks','glass-beer','bottle-decanter','glass-rocks','glass-beer','glass-rocks','glass-rocks','glass-rocks','bottle-wine','glass-rocks','glass-rocks','glass-rocks'];
@@ -167,7 +168,7 @@ function createTable(renderer) {
       rig.player=player;
       rig.node=faces.get(player.id);
       // One seating plan for both cameras. Players never move when the view changes.
-      const a=i ? ((i-1)/(size-1)*2-1)*([0,0,.68,.94,1.10,1.24][size]) : PI;
+      const a=seatAngle(i,size);
       rig.root.position.set(1.62*sin(a),0,-1.28*cos(a));
       rig.root.rotation.y=-a;
       rig.root.updateMatrixWorld();
@@ -270,9 +271,12 @@ function createTable(renderer) {
     const period=10.8+1.7*cos(player.character*1.72);
     const cycle=phase % period;
     const glanceAway=!reduced.matches && cycle>period-3.2 && cycle<period-.9;
-    const neighbour=Array.from(rigs.keys()).filter(k=>k!==player.id && k!==self);
-    const subject=neighbour[Math.floor(phase/period)%neighbour.length];
-    const other=rigs.get(gesture ? signal.target : glanceAway ? subject : self);
+    let target=gesture ? signal.target : self;
+    if (glanceAway && !gesture) {
+      const neighbours=Array.from(rigs.keys()).filter(k=>k!==player.id && k!==self);
+      if (neighbours.length) target=neighbours[Math.floor(phase/period)%neighbours.length];
+    }
+    const other=rigs.get(target);
     let glance=0;
     if (other) {
       root.worldToLocal(v.copy(other.root.position));
