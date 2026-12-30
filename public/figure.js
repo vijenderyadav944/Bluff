@@ -18,13 +18,27 @@ const FINGERS = ['Index','Middle','Ring','Pinky'];
 const HOLD={
   cradle:{w:[.098,-.170,.054],f:[-.60,.80,-.02],i:[.80,.60,.10],curl:[.05,.17,.22],thumb:1},
   pick:{w:[.232,-.128,.064],f:[-.66,.75,-.10],i:[.75,.66,.10],curl:[.10,.30,.34],thumb:1},
-  wrap:{w:[.168,-.160,.058],f:[-.66,.75,-.04],i:[.75,.66,.08],curl:[.08,.24,.30],thumb:1},
+  wrap:{w:[.195,-.175,.058],f:[-.66,.75,-.04],i:[.75,.66,.08],curl:[.08,.24,.30],thumb:1},
   table:{w:[.30,-.150,.16],f:[-.42,-.10,.90],i:[-.9,.12,-.4],curl:[.16,.34,.30],thumb:0},
+  // Panther pinches the outside of the fan with his ring hand.
+  pinch:{w:[.240,-.122,.052],f:[-.78,.625,-.08],i:[.625,.78,.12],curl:[.09,.17,.23],thumb:1},
+  support:{w:[.166,-.176,.055],f:[-.56,.83,-.04],i:[.83,.56,.10],curl:[.07,.17,.22],thumb:1},
 };
-const STYLE={2:'wrap',5:'wrap',6:'wrap',3:'table',7:'table',9:'table',11:'table',12:'table'};
+const STYLE={2:'wrap',5:'wrap',6:'wrap',3:'table',7:'pinch',9:'table',11:'table',12:'table'};
 // Shorter arms hold the cards closer.
 const NEAR={1:.075};
-const holdOf=(id,s) => HOLD[STYLE[id]==='wrap' ? 'wrap' : s>0 ? 'cradle' : STYLE[id] ?? 'pick'];
+// Horizontal and vertical adjustments at the head joint keep ears, glasses
+// and hair attached without changing the eye landmarks in bind space.
+const HEAD = [
+  [.86,.91], [.90,1.03], [.95,.96], [.92,.95], [.84,.92],
+  [.90,.92], [.88,.94], [.89,.845], [.82,.88], [.88,.94],
+  [.92,.96], [.86,.91], [.94,.97]
+];
+function holdOf(id,s) {
+  if (STYLE[id]==='wrap') return HOLD.wrap;
+  if (s>0) return id===7 ? HOLD.support : HOLD.cradle;
+  return HOLD[STYLE[id] ?? 'pick'];
+}
 
 export const hasFigure = id => Boolean(manifest.cast[id]);
 
@@ -33,7 +47,8 @@ export function loadFigure(id) {
   return cache.get(id);
 }
 
-// The painted eyes cannot close, so draw the lids over them. Positions are in bind space.
+// Keep the sockets, lids and corneal reflection aligned with the painted
+// eyes as the skeleton moves. Each rig supplies its own bind-space landmarks.
 function skinShader(source, config, bind, meera) {
   const material = source.clone();
   const eyes = config.eyes ?? [[9,9],[9,9]], size = config.eyeSize ?? [1,1];
@@ -47,12 +62,24 @@ function skinShader(source, config, bind, meera) {
   material.onBeforeCompile = shader => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform mat4 uBind; varying vec3 vBind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBind=(uBind*vec4(position,1.)).xyz;');
+      .replace('#include <common>', `#include <common>
+        uniform mat4 uBind;
+        uniform vec4 uEyes,uMood;
+        uniform vec2 uEyeSize;
+        uniform float uClose;
+        varying vec3 vBind;`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vBind=(uBind*vec4(position,1.)).xyz;
+        vec2 eyeOffset=(vBind.xy-(vBind.x<0.?uEyes.xy:uEyes.zw))/uEyeSize;
+        float r2=dot(eyeOffset,eyeOffset);
+        if (vBind.z>.035 && r2<6.) {
+          float relief = .006*exp(-1.9*r2) - .003*exp(-.5*r2);
+          float squeeze = -.003*eyeOffset.y*exp(-r2)*uClose;
+          transformed += inverse(mat3(uBind))*vec3(0.,squeeze,relief);
+        }`);
     // Work in the standing rig's coordinates before the head turns. The face
     // landmarks are relative to the eye line on Meera's own sculpt.
     if (meera) shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform vec4 uEyes,uMood;')
       .replace('#include <skinning_vertex>', `
         vec2 middle = (uEyes.xy + uEyes.zw) * .5;
         vec2 p = (vBind.xy - middle) / (uEyes.z - middle.x);
@@ -73,15 +100,26 @@ function skinShader(source, config, bind, meera) {
       .replace('#include <map_fragment>', `#include <map_fragment>
         float bare=step(vBind.y,.965)*step(.3,abs(vBind.x))*smoothstep(.14,.3,diffuseColor.r-diffuseColor.b)*uTint;
         diffuseColor.rgb=mix(diffuseColor.rgb,uFur*(.35+.8*diffuseColor.g),bare);
-        if (vBind.z>0. && uClose>0.) {
+        float cornea=0.;
+        if (vBind.z>.035 && abs(vBind.y-uEyes.y)<uEyeSize.y*1.5) {
           vec2 d=(vBind.xy-(vBind.x<0.?uEyes.xy:uEyes.zw))/uEyeSize;
-          float inside=1.-smoothstep(.82,1.,dot(d,d));
-          float edge=1.05-2.1*uClose+.28*d.x*d.x*(1.-uClose);
-          float lid=smoothstep(edge-.07,edge+.07,d.y)*inside;
-          float lash=(1.-smoothstep(.06,.2,abs(d.y-edge)))*inside;
-          diffuseColor.rgb=mix(diffuseColor.rgb,uLid*(.8+.2*d.y),lid);
-          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.03,.012,.012),lash*.9);
-        }`);
+          float inside=1.-smoothstep(.76,1.25,dot(d,d));
+          float edge=mix(1.18,-.76,uClose)+(.44*uClose-.15)*d.x*d.x;
+          float lid=smoothstep(edge-.11,edge+.11,d.y)*inside;
+          float lash=(1.-smoothstep(.025,.16,abs(d.y-edge)))*inside;
+          diffuseColor.rgb=mix(diffuseColor.rgb,uLid*(.85+.24*d.y),lid);
+          diffuseColor.rgb*=1.-.84*lash;
+          cornea=(1.-smoothstep(.18,.65,dot(d,d)))*(1.-lid);
+          vec2 glint=(d-vec2(-.135,.115))*vec2(uEyeSize.x/uEyeSize.y,1.);
+          totalEmissiveRadiance+=vec3(.68,.55,.4)*cornea*exp(-48.*dot(glint,glint));
+        }`)
+      .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.32,cornea);`)
+      .replace('#include <opaque_fragment>', `
+        float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+        float headMask=smoothstep(uEyes.y-.24,uEyes.y-.12,vBind.y);
+        outgoingLight+=vec3(.056,.038,.028)*headMask*grazing*grazing;
+        #include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => meera ? 'bluff-meera' : 'bluff-skin';
   material.userData.uniforms = uniforms;
@@ -146,6 +184,7 @@ export function createFigure(id, first=false) {
   const body=new T.Group(), cardAnchor=new T.Group(), neckAnchor=new T.Group();
   body.add(cardAnchor,neckAnchor);
   const scale=(config.scale ?? 1.18)*(first?1.14:1);
+  const breadth=id===7 && !first ? 1.14 : 1;
   let pose, uniforms, tail, closed=0;
 
   const ready=loadFigure(id).then(file => {
@@ -183,8 +222,16 @@ export function createFigure(id, first=false) {
       tail=hinge;
     }
     root.scale.setScalar(scale);
+    root.scale.x*=breadth;
     body.add(root);
-    if (first) pose.bones.get('Head').scale.setScalar(.001);
+    const [width,height]=HEAD[id] ?? [1,1];
+    const head=pose.bones.get('Head');
+    if (first) head.scale.setScalar(.001);
+    else head.scale.set(width/breadth,height,(width+height)*.5);
+    // Include the ring in the hand transform so that it follows the finger.
+    if (id===7 && !first) {
+      for (const side of ['Right','Left']) pose.bones.get(side+'Hand').scale.setScalar(.84);
+    }
     update(0);
   });
 
@@ -198,18 +245,22 @@ export function createFigure(id, first=false) {
     const N=n=>side+n;
     const hold=holdOf(id,s), facing=v=>V(v[0]*s,v[1],v[2]);
     const wrist=cardAnchor.position.clone();
-    if (first) wrist.add(V(s*(.272-.05*closeGrip),-.06,0));
-    else wrist.add(facing(hold.w).applyEuler(cardAnchor.rotation));
+    if (first) wrist.add(V(s*(.29-.05*closeGrip),-.08,0));
+    else if (hold===HOLD.table) {
+      // The supporting hand rests on the wood and doesn't drift with the fan.
+      wrist.set(-.26,.824,.51);
+    } else wrist.add(facing(hold.w).applyEuler(cardAnchor.rotation));
     if (motion) wrist.lerp(V(s*(first?.217:.33),first?1.2:1.25,first?.64:.36),motion);
     wrist.z+=-.13*windup+(first?.12:.25)*toss;
     wrist.x+=s*(.07*windup-.08*toss);
     wrist.y+=(.10+.03*anger)*windup+(.06-.055*anger)*toss;
     wrist.divideScalar(scale);
+    wrist.x/=breadth;
 
     pose.D.set(N('Shoulder'),pose.D.get('Spine2'));
     pose.place(N('Shoulder'));
     const from=pose.place(N('Arm')), elbow=V();
-    const pole=V(s*(.75+.1*anger),-1,-.4);
+    const pole=V(s*(1.1+.09*anger),-1,-.55);
     reach(from,wrist,pose.length(N('Arm'),N('ForeArm')),pose.length(N('ForeArm'),N('Hand')),pole,elbow);
     pose.aim(N('Arm'),N('ForeArm'),elbow.clone().sub(from));
     pose.place(N('ForeArm'));
@@ -218,7 +269,7 @@ export function createFigure(id, first=false) {
 
     // f runs along the fingers, i from the little finger to the index finger.
     const rest=basis(pose.dir(N('Hand'),N('HandMiddle1')),pose.dir(N('HandPinky1'),N('HandIndex1'))).invert();
-    let f=first ? V(-s*.66,.62,.42) : V(), i=V(s*.62,.78,0);
+    let f=first ? V(-s*.78,.43,.51) : V(), i=V(s*.48,.87,0);
     if (!first) { f=facing(hold.f); i=facing(hold.i); if (hold.thumb) { f.applyEuler(cardAnchor.rotation); i.applyEuler(cardAnchor.rotation); } }
     let turn=basis(f,i);
     if (toss || windup) {
@@ -246,7 +297,7 @@ export function createFigure(id, first=false) {
       let q=D;
       for (let j=1;j<=3;j++) {
         const name=N('Hand'+finger+j);
-        const grip=first ? (.34+.05*k)*(j===1?.85:1.05) : hold.curl[j-1]*(1+.09*k);
+        const grip=first ? (.21+.06*k)*(j===1?.85:1.05) : hold.curl[j-1]*(1+.09*k);
         const curl=((grip+idle+.05*anger)*(1-toss)+.12*toss)*(1-motion)+motion*(open?.03:j===1?1.35:1.55);
         q=new T.Quaternion().setFromAxisAngle(axis,curl).multiply(q);
         if (j===1 && fan) q.premultiply(new T.Quaternion().setFromAxisAngle(palm,-fan));
@@ -275,22 +326,24 @@ export function createFigure(id, first=false) {
   function update(t,state={}) {
     const {anger=0,turn=false,lean=0}=state;
     const closeGrip=first?clamp(state.closeGrip??0):0;
-    const breath=sin(t*(1.55+anger*.2)+id);
+    const phase=t*(1.32+.07*(id%5)+anger*.18)+id*2.36;
+    const breath=.85*sin(phase)+.15*sin(2*phase-.75);
     // A one-handed fan sits to the holding side, leaving the free hand on the rail.
     const oneHand = !first && STYLE[id] === 'table';
-    cardAnchor.position.set((oneHand ? .092 : 0)+.002*sin(t*.8+id),1+breath*.002-.04*closeGrip,first ? .67-.15*closeGrip : .43-(NEAR[id] ?? 0));
-    cardAnchor.rotation.set(first ? .52 : .17,.014*sin(t*.7+id)-(oneHand ? .17 : 0),.008*breath);
+    const lift=first ? 0 : .023+.013*cos(id*2.7)+(turn?.014:0);
+    cardAnchor.position.set((oneHand ? .096 : 0)+.003*sin(t*.8+id),1+lift+breath*.004-.04*closeGrip,first ? .67-.15*closeGrip : .36-(NEAR[id] ?? 0));
+    cardAnchor.rotation.set(first ? .52 : .24+.035*sin(id),.022*sin(t*.7+id)-(oneHand ? .21 : 0),.012*breath+(oneHand?.075:0));
     neckAnchor.position.set(0,1.42,0);
     if (!pose) return;
     pose.D.clear(); pose.P.clear();
     // Lower the chair height to the hip joint, then share the lean along the spine.
     pose.P.set('Hips',V(.004*sin(t*.31+id),(first?.56:.592)/scale,(first?-.02:-.07)/scale));
     pose.D.set('Hips',new T.Quaternion().setFromEuler(new T.Euler(-.05,0,.006*sin(t*.43+id))));
-    const bend=lean+.10+.035*anger+breath*.006;
+    const bend=lean+.11+.03*anger+breath*.012;
+    const shift=first ? 0 : .027*sin(t*.34+id*4.2)+.014*cos(id*6.7);
     ['Spine','Spine1','Spine2'].forEach((name,i)=>{
-      pose.D.set(name,new T.Quaternion().setFromEuler(new T.Euler(-.05+bend*(i+1)/3,neckAnchor.rotation.y*.09*(i+1)/3,.004*sin(t*.7+id))));
+      pose.D.set(name,new T.Quaternion().setFromEuler(new T.Euler(-.05+bend*(i+1)/3,neckAnchor.rotation.y*.16*(i+1)/3,shift*(i+1)/3)));
       pose.place(name);
-      if (i===2) pose.P.get(name).y+=breath*.0025;
     });
     const {x:nod,y:look,z:tilt}=neckAnchor.rotation;
     const settle=turn?.03:0;
@@ -311,10 +364,10 @@ export function createFigure(id, first=false) {
     }
     pose.apply();
     const cycle=(t+id*.731)%(4.1+.28*(id%5));
-    const blink=t ? max(0,1-Math.abs(cycle-2.1)/.11) : 0;
-    const rest=id===12 ? .025 : .025+anger*.11;
+    const blink=t ? smooth((cycle-2)/.075)*smooth((2.24-cycle)/.15) : 0;
+    const rest=id===12 ? 0 : anger*.09;
     closed+=(rest-closed)*.12;
-    uniforms.uClose.value=max(closed,blink*.86);
+    uniforms.uClose.value=max(closed,blink);
     if (id===12) {
       const mood=uniforms.uMood.value;
       mood.x+=((state.face==='pout'?1:0)-mood.x)*.16;

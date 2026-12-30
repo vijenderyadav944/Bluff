@@ -6,7 +6,7 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const step = (a, b, v) => { v = clamp((v - a) / (b - a)); return v * v * (3 - 2 * v); };
 const mix = (a, b, t) => a + (b - a) * t;
 const lift = v => 255 * (clamp(v, 0, 255) / 255) ** .72;
-const PLUM = [70, 43, 63], FUR = [68, 57, 66], STRIPE = [168, 122, 112];
+const PLUM = [60, 37, 57], FUR = [48, 43, 53], STRIPE = [153, 109, 94];
 
 const hash = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
 const noise = (x, y) => {
@@ -286,7 +286,7 @@ async function drawing({ sharp, root }) {
     const back = x > 675, dx = back ? BX - x : x - CX, dy = y - top, [u, v] = toArt(dx, dy);
     const near = 1 - step(.6, .97, deep[i]);
     if (!back) {
-      const chin = 1 + .5 * step(156, 172, v); // the portrait's chin is lost in shadow
+      const chin = 1 + .7 * step(149, 174, v); // the portrait's chin is lost in shadow
       let c = [0, 1, 2].map(k => lift(sample(face, u * Z, v * Z, k)) * chin + 4);
       // The portrait has a strong yellow light from the left. Calm it to a warm sheen.
       const l = .3 * c[0] + .59 * c[1] + .11 * c[2], glow = step(20, 70, c[0] - c[2]) * Math.max(near, step(48, 30, v), step(182, 170, u) * step(84, 76, v), step(166, 150, u) * step(130, 118, v));
@@ -294,9 +294,18 @@ async function drawing({ sharp, root }) {
       c = c.map((q, k) => mix(q, calm * [1.08, .97, 1.03][k], glow * .88));
       const cool = step(34, 16, c[0] - c[2]); // keep the coat black, not brown
       c = [c[0] * (1 - .07 * cool), c[1], c[2] * (1 + .07 * cool)];
-      // Reach the colour of the back before the outline, so the sides have no seam.
-      const p = pelt(dx, dy, i), w = .95 * step(.1, .85, near);
-      put(i, c.map((q, k) => mix(q, p[k], w)));
+      // Fade the portrait's raking light before the side projection. The ear
+      // tips and outer cheek take their colour from the same coat as the back.
+      const side = step(48, 74, Math.abs(dx)) * step(64, 92, y);
+      const p = pelt(dx, dy, i), w = Math.max(side, .95 * step(.1, .85, near));
+      const amber = step(38, 98, c[0]-c[2]) * step(122, 106, y);
+      // Let the separate whisker geometry catch the light on both cheeks.
+      const pads = step(18,33,Math.abs(dx))*step(129,148,y)*step(180,166,y);
+      const ear = bump(Math.abs(dx)-79,y-45,14,17);
+      put(i, c.map((q, k) => {
+        const shade = mix(q * mix(.81, 1.1, amber), p[k], w);
+        return mix(shade, p[k]*1.12, pads*.78)+ear*[35,15,12][k];
+      }));
     } else {
       put(i, pelt(dx, dy, i));
     }
@@ -307,16 +316,27 @@ async function drawing({ sharp, root }) {
   return sharp(out, { raw: { width: W, height: H, channels: 3 } }).png().toBuffer();
 }
 
-const depthAt = (x, y, { z, front, head, arm }) => {
+// The brow, paired whisker pads and bridge project independently of the skull.
+const bump = (x, y, w, h) => Math.exp(-((x/w)**2 + (y/h)**2));
+function skull(d, y, front) {
+  const crown = Math.sqrt(Math.max(0, 1-(d/84)**2-((y-107)/93)**2));
+  const neck = 43 * Math.sqrt(Math.max(0, 1-(d/41)**2)) * step(128,186,y);
+  if (!front) return Math.max(77*crown,neck);
+  const bridge = 13*bump(d,y-132,20,34);
+  const brow = 6*bump(d-34,y-91,29,11) - 4*bump(d-36,y-105,19,9);
+  const muzzle = 27*bump(d-16,y-159,25,23) + 12*bump(d,y-146,14,13);
+  const chin = 24*bump(d,y-184,29,17);
+  return Math.max(65*crown,neck) + bridge + brow + muzzle + chin;
+}
+const depthAt = (x, y, { z, front, arm }) => {
   const d = Math.abs(x - CX);
-  if (head > .5) {
-    // Thin, cupped ears.
-    const ear = step(46, 66, d) * step(82, 56, y);
-    z *= 1 - .5 * ear;
-    if (front) z -= 9 * Math.exp(-(((d - 84) / 13) ** 2 + ((y - 46) / 17) ** 2));
-    // The skull narrows toward the nape.
-    if (!front) z *= 1 - .3 * step(130, 205, y);
-  } else if (!front && arm < .5) z *= 1 - .22 * Math.exp(-(((y - 200) / 18) ** 2));
+  if (y < 206 && arm < .5) {
+    const ear = step(43, 69, d) * step(85, 54, y);
+    const cup = 12 + 4*ear - (front ? 12*bump(d-80,y-44,13,18) : 0);
+    const volume = mix(skull(d,y,front),cup,ear);
+    const depth = Math.min(Math.abs(z)*1.6, Math.max(volume,Math.abs(z)*.42));
+    z = mix(z, front ? depth : -depth, 1-step(168,205,y));
+  }
   if (arm > .5 && y > 400) z *= 1 - .3 * step(96, 101, (d - 168) * .611 + (y - 352) * .791);
   return z;
 };
@@ -344,11 +364,29 @@ const sheet = {
   ],
   back: [[350, 90, 60, 55, 8]],
   depthAt, weightsAt,
-  extras: ({ T }) => {
-        // Points are metres on the standing model.
-    // Stiff shirt cuffs with gold links, so the wrist leaves a clean opening.
+  extras: ({ T, at }) => {
     const list = [];
     for (const s of [-1, 1]) {
+      for (let i=0; i<4; i++) {
+        const y = 149+i*5;
+        const root = skull(26,y,true);
+        const path = new T.CatmullRomCurve3([
+          at(CX+s*26,y,root-4), at(CX+s*40,y-4,root+1),
+          at(CX+s*58,y-6+i*2,root-6), at(CX+s*(85-i*4),y-2+i*4,root-18),
+        ]);
+        const hair = new T.TubeGeometry(path,10,.0009,4);
+        const p = hair.attributes.position;
+        for (let j=0; j<=10; j++) {
+          const center = path.getPointAt(j/10);
+          for (let k=0; k<=4; k++) {
+            const n = j*5+k;
+            const v = new T.Vector3().fromBufferAttribute(p,n).lerp(center,.95*(j/10)**2);
+            p.setXYZ(n,v.x,v.y,v.z);
+          }
+        }
+        list.push({bone:'Head',geometry:hair,color:'#ac9582'});
+      }
+      // Stiff shirt cuffs with gold links.
       const way = new T.Vector3(s * .611, -.791, 0), turn = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), way);
       const cuff = new T.LatheGeometry([[.97, 0], [1.03, .12], [1.04, .85], [1.01, .97], [.96, 1], [.92, .97], [.9, .8], [.86, .3], [.5, 0]].map(p => new T.Vector2(...p)), 28);
       const link = new T.SphereGeometry(.0058, 10, 8).scale(1, 1, .6).translate(s * -.006, .024, .0388);

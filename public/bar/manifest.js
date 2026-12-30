@@ -153,7 +153,7 @@ export default {
         0.0368,
         0.0225
       ],
-      "url": "bar/cast-panther.2e4c4a4c.glb"
+      "url": "bar/cast-panther.086678f7.glb"
     },
     "8": {
       "scale": 1.17,

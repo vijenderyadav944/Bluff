@@ -267,19 +267,22 @@ function createTable(renderer) {
     rig.lean=lerp(rig.lean,rig.mine?0:lean-recoil*.20,ease);
     body.userData.update(t,{anger:player.anger,turn:player.isTurn,gesture,progress,throwProgress,lean:rig.lean,face:emotion,camera,closeGrip:clamp((camera.fov-65)/24,0,1)*(1-pitch)});
     if (rig.firstPerson) return;
-    const cycle=phase % 11.3;
-    const glanceAway=cycle>6.5 && cycle<9.2;
+    const period=10.8+1.7*cos(player.character*1.72);
+    const cycle=phase % period;
+    const glanceAway=!reduced.matches && cycle>period-3.2 && cycle<period-.9;
     const neighbour=Array.from(rigs.keys()).filter(k=>k!==player.id && k!==self);
-    const subject=neighbour[Math.floor(phase/11.3)%neighbour.length];
+    const subject=neighbour[Math.floor(phase/period)%neighbour.length];
     const other=rigs.get(gesture ? signal.target : glanceAway ? subject : self);
     let glance=0;
     if (other) {
       root.worldToLocal(v.copy(other.root.position));
       glance=clamp(Math.atan2(v.x,v.z),-.93,.93);
     }
-    rig.glance=lerp(rig.glance,glance*(gesture?1:.83),ease*.44);
+    rig.glance=lerp(rig.glance,glance*(gesture?1:.72),ease*.44);
+    const checkCards=!reduced.matches && !gesture && throwProgress===null && cycle>2 && cycle<4.2
+      ? .21*sin((cycle-2)*PI/2.2) : 0;
     body.userData.neckAnchor.rotation.set(
-      -rig.lean*.5+.014*sin(phase*1.37)+.18*recoil+(player.isTurn?.065:0),
+      -rig.lean*.5+.014*sin(phase*1.37)+.18*recoil+(player.isTurn?.065:0)+checkCards,
       rig.glance+.014*sin(phase*.83),.014*cos(phase*.71)+.12*recoil);
   }
 
