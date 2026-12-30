@@ -18,7 +18,7 @@ export default {
         0.0361,
         0.0222
       ],
-      "url": "bar/cast-raccoon.ca015adf.glb"
+      "url": "bar/cast-raccoon.e40159c4.glb"
     },
     "1": {
       "scale": 1.2,
@@ -39,7 +39,7 @@ export default {
         0.022
       ],
       "lid": "#dc7a40",
-      "url": "bar/cast-fox.62624124.glb"
+      "url": "bar/cast-fox.d2d27ab4.glb"
     },
     "2": {
       "scale": 1.16,
@@ -58,7 +58,26 @@ export default {
         0.0345,
         0.0213
       ],
-      "url": "bar/cast-bear.d0b477fa.glb"
+      "url": "bar/cast-bear.6f539693.glb"
+    },
+    "3": {
+      "scale": 1.18,
+      "lid": "#22202c",
+      "eyes": [
+        [
+          -0.0884,
+          1.6004
+        ],
+        [
+          0.0884,
+          1.6004
+        ]
+      ],
+      "eyeSize": [
+        0.0344,
+        0.0236
+      ],
+      "url": "bar/cast-raven.b19d206b.glb"
     },
     "4": {
       "scale": 1.17,
@@ -77,7 +96,26 @@ export default {
         0.0643,
         0.0269
       ],
-      "url": "bar/cast-leopard.01aac74a.glb"
+      "url": "bar/cast-leopard.02c23094.glb"
+    },
+    "5": {
+      "scale": 1.18,
+      "lid": "#a0714f",
+      "eyes": [
+        [
+          -0.0773,
+          1.7097
+        ],
+        [
+          0.075,
+          1.7119
+        ]
+      ],
+      "eyeSize": [
+        0.035,
+        0.0175
+      ],
+      "url": "bar/cast-ram.e6db8376.glb"
     },
     "6": {
       "scale": 1.17,
@@ -96,7 +134,26 @@ export default {
         0.0585,
         0.0368
       ],
-      "url": "bar/cast-owl.a2069c92.glb"
+      "url": "bar/cast-owl.2a1515e7.glb"
+    },
+    "7": {
+      "scale": 1.18,
+      "lid": "#40363f",
+      "eyes": [
+        [
+          -0.0866,
+          1.6184
+        ],
+        [
+          0.0878,
+          1.6184
+        ]
+      ],
+      "eyeSize": [
+        0.0368,
+        0.0225
+      ],
+      "url": "bar/cast-panther.2e4c4a4c.glb"
     },
     "8": {
       "scale": 1.17,
@@ -115,7 +172,7 @@ export default {
         0.055,
         0.0236
       ],
-      "url": "bar/cast-rabbit.88c7ec6e.glb"
+      "url": "bar/cast-rabbit.c6e4068e.glb"
     },
     "9": {
       "scale": 1.17,
@@ -134,7 +191,7 @@ export default {
         0.0477,
         0.0228
       ],
-      "url": "bar/cast-lioness.d22e531c.glb"
+      "url": "bar/cast-lioness.9a8129b8.glb"
     },
     "10": {
       "scale": 1.17,
@@ -153,7 +210,7 @@ export default {
         0.0383,
         0.0199
       ],
-      "url": "bar/cast-zebra.b4baf757.glb"
+      "url": "bar/cast-zebra.a8b0d591.glb"
     },
     "11": {
       "scale": 1.17,
@@ -172,7 +229,7 @@ export default {
         0.0449,
         0.0231
       ],
-      "url": "bar/cast-doe.0231cbd9.glb"
+      "url": "bar/cast-doe.e4fedfc3.glb"
     },
     "12": {
       "scale": 1.17,
@@ -191,7 +248,7 @@ export default {
         0.0257,
         0.0133
       ],
-      "url": "bar/cast-meera.040bec7a.glb"
+      "url": "bar/cast-meera.e65eb546.glb"
     }
   },
   "textures": {

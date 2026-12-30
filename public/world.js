@@ -315,6 +315,7 @@ function createTable(renderer) {
     setQuality();
   }
 
+  let shadowTurn=false;
   function frame(ms) {
     if (!active) return;
     requestAnimationFrame(frame);
@@ -355,6 +356,9 @@ function createTable(renderer) {
     for (const rig of rigs.values()) moveRig(rig,time,ease);
     moveCards(time);
     labels();
+    // Shadows are as costly as the picture itself; every other frame is enough for people sitting down.
+    renderer.shadowMap.autoUpdate=false;
+    renderer.shadowMap.needsUpdate=(shadowTurn=!shadowTurn);
     renderer.render(scene,camera);
   }
 

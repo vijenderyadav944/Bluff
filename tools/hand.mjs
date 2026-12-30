@@ -9,16 +9,16 @@ const STYLES = {
   raccoon: { skin: '#5f5049', pad: '#3a2d2a', tip: '#1c1614', claw: .010, thick: .94 },
   fox: { skin: '#b8562a', pad: '#5a3226', tip: '#5b1420', claw: .008, thick: .92, wrist: .029, sock: '#3a211b' },
   bear: { skin: '#67391f', pad: '#3b2219', tip: '#1d1310', claw: .017, thick: 1.24, shaggy: 1, wrist: .036 },
-  raven: { skin: '#23222b', pad: '#17161c', tip: '#0c0c10', claw: .018, thick: .86, scales: 1 },
-  leopard: { skin: '#dcc6a8', pad: '#b98d7c', tip: '#6e1a22', claw: .009, thick: .88, spots: '#4a3324' },
+  raven: { skin: '#23222b', pad: '#17161c', tip: '#0c0c10', claw: .018, thick: .94, scales: 1 },
+  leopard: { skin: '#dcc6a8', pad: '#b98d7c', tip: '#6e1a22', claw: .009, thick: 1.04, spots: '#4a3324' },
   ram: { skin: '#a8784c', pad: '#6d4a33', tip: '#3a271b', claw: .006, thick: 1.12, blunt: 1 },
   owl: { skin: '#b98146', pad: '#7d5a37', tip: '#1c1512', claw: .017, thick: 1, spots: '#5a371d', scales: 1 },
   panther: { skin: '#2b2730', pad: '#1b171d', tip: '#0d0b0e', claw: .010, thick: 1.06 },
-  rabbit: { skin: '#e6d3c4', pad: '#d9a69c', tip: '#5d2338', claw: .006, thick: .88 },
-  lioness: { skin: '#cf8f45', pad: '#9a6038', tip: '#7a1c22', claw: .009, thick: .9 },
-  zebra: { skin: '#d8cdc4', pad: '#4b4146', tip: '#1d1a1f', claw: .006, thick: .88, stripes: '#29252b' },
-  doe: { skin: '#94562f', pad: '#6d4130', tip: '#3d1626', claw: .006, thick: .85 },
-  meera: { skin: '#c98552', pad: '#d8986a', tip: '#a3172a', nail: 1, claw: .004, thick: .84, wrist: .0245 },
+  rabbit: { skin: '#e6d3c4', pad: '#d9a69c', tip: '#5d2338', claw: .006, thick: 1.08 },
+  lioness: { skin: '#cf8f45', pad: '#9a6038', tip: '#7a1c22', claw: .009, thick: 1.04 },
+  zebra: { skin: '#d8cdc4', pad: '#4b4146', tip: '#1d1a1f', claw: .006, thick: 1.04, stripes: '#29252b' },
+  doe: { skin: '#94562f', pad: '#6d4130', tip: '#3d1626', claw: .006, thick: .98 },
+  meera: { skin: '#c98552', pad: '#d8986a', tip: '#a3172a', nail: 1, claw: .004, thick: .95, wrist: .0245 },
 };
 const linear = hex => new T.Color(hex);
 const smin = (a, b, k) => { const h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k * .25; };
@@ -129,8 +129,9 @@ export function buildHands(bones, name, scale = 1, skin) {
       if (stripes) { const v = Math.sin(l * 13 + 1.3 * soft(x * 60, y * 60, z * 60)); colour.lerp(stripes, clamp(v * 3 - .6) * .9); }
       if (style.scales) colour.multiplyScalar(.82 + .3 * Math.abs(Math.sin(l * 34 + soft(x * 120, y * 120, z * 120))));
       colour.lerp(pad.clone().multiplyScalar(.9 + .2 * grain), front * .8);
-      for (const [k, r] of knuckles) { const d = Math.hypot(x - k.x, y - k.y, z - k.z); if (d < r * 1.7 * thick) colour.multiplyScalar(1 - .16 * (1 - front) * (1 - d / (r * 1.7 * thick))); }
-      colour.multiplyScalar(.36 + .68 * open);
+      for (const [k, r] of knuckles) { const d = Math.hypot(x - k.x, y - k.y, z - k.z); if (d < r * 1.7 * thick) colour.multiplyScalar(1 - .09 * (1 - front) * (1 - d / (r * 1.7 * thick))); }
+      const shade = 1 - open; // creases go warm, not black, so pale hands stay fleshy
+      colour.r *= 1.04 - .44 * shade; colour.g *= 1.04 - .58 * shade; colour.b *= 1.04 - .64 * shade;
       vertices.push({ side, position: [x, y, z], normal: g.toArray(), joints, weights, colour: colour.toArray() });
       return vertices.length - 1;
     };
@@ -151,7 +152,7 @@ export function buildHands(bones, name, scale = 1, skin) {
     /* claws, or flat polished nails */
     if (style.claw) for (const [tip, dir, r, bone] of claws) {
       const R = r * thick, up = palm.clone().multiplyScalar(-1).addScaledVector(dir, palm.dot(dir)).normalize(), wide = dir.clone().cross(up);
-      const g = style.nail ? new T.SphereGeometry(1, 10, 6) : new T.ConeGeometry(1, 1, 8, 4).translate(0, .5, 0);
+      const g = style.nail ? new T.SphereGeometry(1, 10, 6) : new T.CylinderGeometry(.03, 1, 1, 8, 4).translate(0, .5, 0) /* ConeGeometry drops faces when it has several height segments */;
       const pos = g.attributes.position, start = vertices.length, L = style.claw;
       const place = new T.Matrix4().makeBasis(wide, dir, up);
       if (!style.nail) for (let i = 0; i < pos.count; i++) { const y = pos.getY(i); pos.setZ(i, pos.getZ(i) * .8 - (style.blunt ? 0 : y * y * .9)); }
