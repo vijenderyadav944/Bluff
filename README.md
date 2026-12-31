@@ -150,7 +150,10 @@ while another player is taking their turn.
 5. Play continues until two players remain unplaced. A five-player table
    awards first, second and third place. A six-player table also awards fourth.
 
-The host can set **Turn timer** in the lobby. It defaults to **Off**.
+The host can set **Turn timer** in the lobby or open **Table log** during
+play to change it. The default is **Off**. A new duration gives the current
+player the full new time and applies to future turns. **Off** cancels the
+countdown immediately. If the game is paused, the timer starts on resume.
 When the countdown expires the server passes automatically. If the turn
 was an opening lead, the next player chooses the rank. A timeout also
 accepts an outstanding final play. The timer pauses when fewer than two

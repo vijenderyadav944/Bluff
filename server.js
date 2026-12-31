@@ -421,6 +421,7 @@ function ensureHost(room) {
  *  CLIENT -> SERVER events:
  *    createRoom { username, deckSize }      host creates a room
  *    joinRoom   { roomId, username }        join a lobby OR reconnect to a seat
+ *    setTurnTimer(seconds)                 host changes the lobby or live timer
  *    startGame  ()                          host deals & starts (3–6 players)
  *    playCards  { indices:[..], rank }      lay 1–4 or 1–8 cards (rank used when leading)
  *    pass       ()                          decline to play this round
@@ -568,9 +569,20 @@ io.on('connection', (socket) => {
     const room = rooms[socket.data.roomId];
     if (!room || getPlayerBySocket(room, socket.id)?.uid !== room.hostUid)
       return fail('Only the host can set the timer.');
-    if (room.started) return fail('Set the timer before the game starts.');
     if (!TURN_SECONDS.includes(seconds)) return fail('Invalid turn timer.');
+    // An overdue pass takes priority even if its callback is still queued.
+    if (room.clock && Date.now() >= room.clock.deadline) {
+      passTurn(room, currentPlayer(room), true);
+    }
+    if (room.finished) return fail('The match is over.');
+    if (room.turnSeconds === seconds) return;
+    stopClock(room);
     room.turnSeconds = seconds;
+    if (room.started) {
+      const message = seconds ? `The host set the turn timer to ${seconds} seconds.` : 'The host turned off the turn timer.';
+      log(room, message);
+      notify(room, message);
+    }
     emitState(room);
   });
 

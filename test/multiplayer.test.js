@@ -175,7 +175,7 @@ test('multiplayer table', { timeout: 15000 }, async t => {
     const [a,b,c] = await send(0, 'startGame');
     assert.ok(a.turnDeadline > a.serverTime);
     assert.equal(a.turnDeadline, c.turnDeadline);
-    await reject(0, 'setTurnTimer', 20, /before/);
+    await reject(1, 'setTurnTimer', 20, /host/);
     await reject(0, 'pass', undefined, /leading/);
     const stale = timers.at(-1);
     const [skipped] = await expire();
@@ -201,6 +201,47 @@ test('multiplayer table', { timeout: 15000 }, async t => {
     assert.equal(finish.finished, true);
     assert.equal(finish.turnDeadline, null);
     assert.equal(finish.standings[0].id, a.you.id);
+    await reject(0, 'setTurnTimer', 20, /over/);
+  });
+
+  await t.test('host can enable, change and cancel the timer during another player’s turn', async t => {
+    const { seats, send, reject, play } = await table(t, 3);
+    await send(0, 'startGame');
+    const [, before] = await play(0, 2);
+    assert.equal(before.turnDeadline, null);
+    const timers = [];
+    const schedule = global.setTimeout;
+    t.mock.method(global, 'setTimeout', (fn, delay, ...args) => {
+      if (delay === 10000 || delay === 45000) timers.push(fn);
+      return schedule(fn, delay, ...args);
+    });
+    const [, enabled] = await send(0, 'setTurnTimer', 10);
+    assert.ok(enabled.turnDeadline > enabled.serverTime);
+    await reject(1, 'setTurnTimer', 0, /host/);
+    await reject(0, 'setTurnTimer', 999, /Invalid/);
+    const updated = await send(0, 'setTurnTimer', 45);
+    for (const state of updated) {
+      assert.equal(state.turnSeconds, 45);
+      assert.equal(state.turnDeadline, updated[0].turnDeadline);
+      assert.ok(state.turnDeadline > enabled.turnDeadline + 34000);
+      assert.equal(state.currentTurnId, before.you.id);
+      assert.deepEqual(state.lastPlay, before.lastPlay);
+      assert.equal(state.pileCount, 2);
+    }
+    assert.deepEqual(updated[1].you.hand, before.you.hand);
+    timers[0](); // A queued callback from the old timer cannot pass this turn.
+    const [, off] = await send(0, 'setTurnTimer', 0);
+    assert.equal(off.turnDeadline, null);
+    assert.equal(off.turnSeconds, 0);
+    timers[1]();
+    const [nextTurn] = await send(1, 'pass');
+    assert.equal(nextTurn.currentTurnId, nextTurn.players[2].id);
+    assert.equal(nextTurn.turnDeadline, null);
+    const [reset] = await send(0, 'setTurnTimer', 10);
+    seats[0].emit('setTurnTimer', 10);
+    await reject(0, 'setTurnTimer', -1, /Invalid/);
+    assert.ok(reset.turnDeadline);
+    assert.equal(timers.length, 3);
   });
 
   await t.test('a seat change preserves the deadline, a pause stops it, and returning restarts it', async t => {
@@ -217,10 +258,14 @@ test('multiplayer table', { timeout: 15000 }, async t => {
     const paused = await drop();
     assert.equal(paused.turnDeadline, null);
     assert.equal(paused.currentTurnId, null);
+    const [changed] = await send(0, 'setTurnTimer', 15);
+    assert.equal(changed.turnDeadline, null);
+    assert.equal(changed.turnSeconds, 15);
     seats.push(connect());
     const [resumed] = await send(1, 'joinRoom', { username: 'P1', roomId });
     assert.equal(resumed.currentTurnId, start.you.id);
     assert.ok(resumed.turnDeadline > resumed.serverTime);
+    assert.equal(resumed.turnSeconds, 15);
     const [continued] = await send(0, 'removePlayer', { uid: start.players[2].id });
     assert.equal(continued.turnDeadline, resumed.turnDeadline);
     assert.equal(continued.finished, false);

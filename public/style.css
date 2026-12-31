@@ -196,6 +196,9 @@ input::placeholder {color:var(--color-muted)}
 .logpanel {inset:0 0 0 auto;background:var(--color-paper);color:var(--color-ink);width:min(95%,390px);transform:translateX(102%);transition:transform .24s;display:flex;flex-direction:column;padding:var(--space-lg)}
 .logpanel.is-open {transform:none;box-shadow:var(--shadow-deep)}
 .logpanel__head {display:flex;align-items:center;justify-content:space-between}
+#game-timer-settings {margin-top:var(--space-md);padding-block:var(--space-sm);border-block:1px solid var(--line)}
+#game-timer-settings .timer-setting {justify-content:space-between;font-weight:700}
+#game-timer-note {font-size:var(--text-sm);color:var(--color-muted);margin-top:var(--space-xs)}
 .logpanel__body {overflow:auto;margin-top:var(--space-md)}
 .log-line {padding-block:var(--space-sm);border-top:1px solid var(--color-rule);overflow-wrap:anywhere}
 .overlay {inset:0;display:grid;place-items:center;background:var(--shadow);padding:var(--space-md);text-align:center;z-index:30}

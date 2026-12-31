@@ -116,7 +116,13 @@ try {
  *  LOBBY SCREEN
  * ===========================================================================*/
 $('btn-start').addEventListener('click', () => socket.emit('startGame'));
-$('turn-seconds').addEventListener('change', e => socket.emit('setTurnTimer', Number(e.target.value)));
+// Keep the lobby and in-game settings on the same list of durations.
+const lobbyTimer = $('turn-seconds');
+const gameTimer = $('game-turn-seconds');
+gameTimer.replaceChildren(...Array.from(lobbyTimer.options, option => option.cloneNode(true)));
+for (const timer of [lobbyTimer, gameTimer]) {
+  timer.addEventListener('change', () => socket.emit('setTurnTimer', Number(timer.value)));
+}
 function confirmLeaving(e) {
   if (!state || state.finished) return;
   e.preventDefault();
@@ -173,8 +179,8 @@ function renderLobby() {
   window.animateLounge?.(seats);
   window.world3D?.prepareCast(state.players).catch(console.error);
   const iAmHost = state.hostId === myUid;
-  $('turn-seconds').value = String(state.turnSeconds);
-  $('turn-seconds').disabled = !iAmHost;
+  lobbyTimer.value = String(state.turnSeconds);
+  lobbyTimer.disabled = !iAmHost;
   $('timer-note').hidden = !state.turnSeconds;
   const enough = state.players.length >= 3 && state.players.length <= 6;
   $('btn-start').hidden = !iAmHost;
@@ -193,7 +199,7 @@ function renderLobby() {
   }
   $('host-note').textContent = iAmHost
     ? enough
-      ? 'You are the host. Start when everyone is seated.'
+      ? 'Start when everyone is seated. You can change the timer in Table log during play.'
       : `You are the host. ${Math.max(0, 3 - state.players.length)} more player(s) needed.`
     : 'Waiting for the host to start the game…';
 }
@@ -490,6 +496,11 @@ handArea.addEventListener('lostpointercapture', (e) => {
 });
 
 function renderLog() {
+  const canSetTimer = state.hostId === myUid && !state.finished;
+  $('game-timer-settings').hidden = !canSetTimer;
+  gameTimer.disabled = !canSetTimer;
+  gameTimer.value = String(state.turnSeconds);
+  $('btn-log-toggle').title = canSetTimer ? 'Table log and turn timer' : 'Table log';
   const body = $('log-body');
   body.innerHTML = '';
   (state.log || []).forEach((line) => {
