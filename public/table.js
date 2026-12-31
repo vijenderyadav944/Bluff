@@ -232,9 +232,11 @@ function renderPlayers() {
     node.className = 'opp' + (p.isTurn ? ' is-turn' : '') + (p.anger >= 2 ? ' hot' : '');
     node.disabled = !p.connected || state.finished;
     node.title = 'React to ' + p.name;
-    node.setAttribute('aria-label', node.title + ', ' + p.cardCount + ' cards, anger ' + p.anger + ' of 3');
     node.style.setProperty('--face', 'url("' + portrait(p) + '")');
-    const label = p.connected ? p.cardCount + (p.cardCount === 1 ? ' card' : ' cards') : 'Away';
+    const place = state.standings.findIndex(entry => entry.id === p.id) + 1;
+    const label = place ? placeLabel(place) : !p.connected ? 'Away' :
+      !p.cardCount ? 'Final play' : p.cardCount + (p.cardCount === 1 ? ' card' : ' cards');
+    node.setAttribute('aria-label', node.title + ', ' + label + ', anger ' + p.anger + ' of 3');
     node.lastElementChild.innerHTML = `<strong>${escapeHtml(p.name)}</strong><small>${label}</small>${meter(p.anger)}`;
   });
   window.world3D?.sync(viewer, seats, state.pileCount);

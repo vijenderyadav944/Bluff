@@ -144,7 +144,17 @@ while another player is taking their turn.
    truthfully or not), **Pass**, or **Call Bluff** on the previous player.
 3. On a bluff call the cards flip: a liar picks up the whole pile; a wrong
    challenger picks it up instead. The winner of the exchange leads next.
-4. First player to empty their hand wins.
+4. The next player can challenge a final play. A successful challenge puts
+   the cards back in the player's hand. Otherwise, the finish is confirmed
+   and that player watches the rest of the match.
+5. Play continues until two players remain unplaced. A five-player table
+   awards first, second and third place. A six-player table also awards fourth.
+
+The host can set **Turn timer** in the lobby. It defaults to **Off**.
+When the countdown expires the server passes automatically. If the turn
+was an opening lead, the next player chooses the rank. A timeout also
+accepts an outstanding final play. The timer pauses when fewer than two
+unfinished players are connected.
 
 ### Disconnects & host
 

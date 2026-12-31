@@ -116,6 +116,7 @@ try {
  *  LOBBY SCREEN
  * ===========================================================================*/
 $('btn-start').addEventListener('click', () => socket.emit('startGame'));
+$('turn-seconds').addEventListener('change', e => socket.emit('setTurnTimer', Number(e.target.value)));
 function confirmLeaving(e) {
   if (!state || state.finished) return;
   e.preventDefault();
@@ -172,6 +173,9 @@ function renderLobby() {
   window.animateLounge?.(seats);
   window.world3D?.prepareCast(state.players).catch(console.error);
   const iAmHost = state.hostId === myUid;
+  $('turn-seconds').value = String(state.turnSeconds);
+  $('turn-seconds').disabled = !iAmHost;
+  $('timer-note').hidden = !state.turnSeconds;
   const enough = state.players.length >= 3 && state.players.length <= 6;
   $('btn-start').hidden = !iAmHost;
   const pending = state.players.filter(p => p.character === null);
@@ -253,6 +257,34 @@ function cardEl(card, opts = {}) {
   return el;
 }
 
+function placeLabel(place) {
+  return place + (['', 'st', 'nd', 'rd'][place] || 'th');
+}
+
+// Count down from server time to avoid depending on the player's wall clock.
+// Repainting the hand or changing camera must never restart the countdown.
+let clockTick;
+function syncTurnClock(payload) {
+  clearInterval(clockTick);
+  const clock = $('turn-clock');
+  clock.hidden = !payload.turnDeadline;
+  $('pickup-clock').textContent = '';
+  if (clock.hidden) return;
+  const end = performance.now() + payload.turnDeadline - payload.serverTime;
+  function tick() {
+    const seconds = Math.max(0, Math.ceil((end - performance.now()) / 1000));
+    const label = seconds + 's';
+    if (clock.textContent !== label) clock.textContent = label;
+    clock.classList.toggle('urgent', seconds <= 5);
+    if (!$('pickup-overlay').hidden && payload.you.isTurn) {
+      $('pickup-clock').textContent = 'Your turn passes in ' + label + '.';
+    }
+    if (!seconds) clearInterval(clockTick);
+  }
+  clockTick = setInterval(tick, 200);
+  tick();
+}
+
 function renderGame() {
   const you = state.you;
   const myTurn = state.currentTurnId === myUid && !state.finished;
@@ -327,7 +359,7 @@ function renderGame() {
       banner.textContent = state.leading ? 'Your turn — lead the round' : 'Your turn';
       banner.classList.add('is-you');
     } else {
-      banner.textContent = turnPlayer ? `Waiting on ${turnPlayer.name}…` : 'Waiting…';
+      banner.textContent = turnPlayer ? `Waiting on ${turnPlayer.name}…` : 'Paused — waiting for players';
       banner.classList.remove('is-you');
     }
   }
@@ -335,7 +367,12 @@ function renderGame() {
   /* --- my own area ----------------------------------------------------- */
   const me = state.players.find((p) => p.id === myUid);
   $('me-name').textContent = (me ? me.name : 'You') + ' (you)';
-  $('me-cardcount').textContent = you.hand.length;
+  const place = state.standings.findIndex(entry => entry.id === myUid) + 1;
+  $('me-cardcount').textContent = place ? placeLabel(place) : you.hand.length + ' cards';
+  const watching = !!place && !state.finished;
+  $('spectating').hidden = !watching;
+  $('spectating').textContent = watching ? `You finished ${placeLabel(place)} · Watching the table` : '';
+  for (const el of document.querySelectorAll('.me .controls, .me .hand-tools, #hand')) el.hidden = watching;
 
   // drop selections that no longer exist (hand changed since last render)
   for (const idx of [...selected]) if (idx >= you.hand.length) selected.delete(idx);
@@ -384,11 +421,12 @@ function renderGame() {
   /* --- controls: enabled strictly when legal --------------------------- */
   updateSelectionControls();
   const canPass = myTurn && !state.leading;
-  const canBluff = myTurn && !state.leading && !!state.lastPlay && state.lastPlay.playerId !== myUid;
+  const canBluff = myTurn && state.lastPlay?.challengeable && state.lastPlay.playerId !== myUid;
   $('btn-pass').disabled = !canPass;
   $('btn-bluff').disabled = !canBluff;
 
   renderLog();
+  renderResults();
 }
 
 function updateSelectionControls() {
@@ -494,6 +532,7 @@ socket.on('gameState', (payload) => {
   }
   if (!payload.you.isTurn || payload.phase !== 'game') selected.clear();
   state = streamMode.present(payload);
+  syncTurnClock(payload);
   if (state.you && state.you.id) myUid = state.you.id; // stay correct after reconnect
   if (state.phase === 'lobby') {
     window.world3D?.pause();
@@ -545,6 +584,7 @@ socket.on('bluffReveal', (r) => {
   ov._t = setTimeout(() => {
     ov.hidden = true;
     flyCardsToSeat(r.penaltyId, r.penaltyCount);
+    renderResults();
   }, 2300);
 });
 
@@ -575,19 +615,29 @@ socket.on('pilePickup', (p) => {
 $('pickup-close').addEventListener('click', () => {
   $('pickup-overlay').hidden = true;
   $('screen-game').inert = false;
+  renderResults();
 });
 
-// game over
-socket.on('gameOver', ({ winnerName }) => {
-  winnerName = streamMode.safeName(winnerName);
-  const winner = state.players.find(p => p.name === winnerName);
-  if (winner) $('winner-face').innerHTML = '<img alt="" src="art/player' + winner.character + '.webp">';
-  $('over-name').textContent = winnerName;
-  const iAmHost = state && state.hostId === myUid;
+// Use the privacy-filtered state so a rejoin or host change restores results.
+function renderResults() {
+  if (!state?.finished || !$('pickup-overlay').hidden || !$('reveal-overlay').hidden) return;
+  const winner = state.standings[0];
+  $('winner-face').innerHTML = '<img alt="" src="art/player' + winner.character + '.webp">';
+  $('over-name').textContent = winner.name;
+  $('standings').replaceChildren(...state.standings.map((entry, i) => {
+    const row = document.createElement('li');
+    const rank = document.createElement('strong');
+    rank.textContent = placeLabel(i + 1);
+    row.append(rank, entry.name + (entry.id === myUid ? ' (you)' : ''));
+    return row;
+  }));
+  const remaining = state.players.filter(p => !p.finished).map(p => p.name);
+  $('remaining-players').textContent = remaining.length ? 'Still holding cards · ' + remaining.join(' and ') : '';
+  const iAmHost = state.hostId === myUid;
   $('btn-again').hidden = !iAmHost;
   $('over-wait').hidden = iAmHost;
   $('over-overlay').hidden = false;
-});
+}
 $('btn-again').addEventListener('click', () => {
   socket.emit('backToLobby');
   $('over-overlay').hidden = true;

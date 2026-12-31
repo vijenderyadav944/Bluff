@@ -37,8 +37,9 @@
     return {
       ...raw,
       players: raw.players.map(p => ({ ...p, name: alias(p.id) })),
+      standings: raw.standings.map(p => ({ ...p, name: alias(p.id) })),
       lastPlay: raw.lastPlay && { ...raw.lastPlay, playerName: alias(raw.lastPlay.playerId) },
-      winnerName: raw.winnerName && safeName(raw.winnerName),
+      winnerName: raw.standings.length ? alias(raw.standings[0].id) : null,
       // These are free-form server strings and can include names of departed players.
       log: ['Table history is hidden while names are hidden.'],
     };
@@ -100,7 +101,6 @@
         state = present(raw);
         if (state.phase === 'lobby') renderLobby();
         else renderGame();
-        if (state.winnerName) byId('over-name').textContent = state.winnerName;
       }
       changed();
   });

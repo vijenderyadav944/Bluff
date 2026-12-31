@@ -104,7 +104,11 @@ input::placeholder {color:var(--color-muted)}
 .seat.seat--empty {justify-content:center;border-radius:14px;border:1px dashed var(--line);background:var(--shadow)}
 .seat__tag,.lobby-meta {font-size:var(--text-sm)}
 .seat__name {display:inline-block;margin-top:var(--space-xs);font-weight:700}
-.lobby-meta {gap:var(--space-lg);margin-bottom:var(--space-md)}
+.lobby-meta {gap:var(--space-lg);margin-bottom:var(--space-md);flex-wrap:wrap}
+.timer-setting {display:flex;align-items:center;gap:8px}
+.timer-setting select {min-height:38px;padding-inline:10px;color:var(--gold);background:var(--color-paper-2)}
+.timer-setting select:disabled {opacity:1}
+#timer-note {font-size:var(--text-sm);margin:-6px auto 12px;color:var(--color-ink-2)}
 .lobby-actions {margin-top:var(--space-md)}
 #lobby-characters {width:min(100%,410px);margin:auto}
 #btn-start {min-width:180px}
@@ -144,6 +148,10 @@ input::placeholder {color:var(--color-muted)}
 .center {z-index:1;pointer-events:none;min-height:clamp(96px,13dvh,140px);gap:var(--space-lg);padding-inline:var(--space-md);text-shadow:0 2px 4px var(--dark)}
 .turn-copy {display:flex;flex-direction:column-reverse;min-width:0;overflow-wrap:anywhere}
 .turn-banner {font-size:var(--text-xl);font-weight:760}
+.turn-clock {display:inline-block;min-width:3.4em;vertical-align:middle;white-space:nowrap;text-align:center;font-size:14px;font-variant-numeric:tabular-nums;color:var(--champagne);border:1px solid var(--gold);border-radius:6px;background:#1c100eed;padding:2px 6px}
+.turn-clock.urgent {background:var(--wine);color:white;border-color:var(--flame)}
+#spectating {margin:auto;text-align:center;color:var(--champagne);font-weight:700;padding:16px;text-shadow:0 2px 5px #000}
+#pickup-clock {color:var(--gold);font-weight:700}
 .claim {font-size:var(--text-sm);color:var(--color-ink-2)}
 .pile {position:relative;width:95px;height:84px;flex-shrink:0}
 .pile__stack {position:absolute;inset:0;transform:perspective(400px) rotateX(52deg) rotateZ(-19deg)}
@@ -202,6 +210,10 @@ input::placeholder {color:var(--color-muted)}
 .penalty-meter,.pickup__note,.pickup__label {font-size:var(--text-sm);color:var(--color-muted)}
 .pickup__close {position:absolute;right:4px;top:4px;width:44px;height:44px;font-size:var(--text-xl)}
 .trophy img {height:185px;margin:auto}
+#standings {padding:0;margin:20px auto 0;max-width:340px;text-align:left}
+#standings li {display:flex;align-items:center;padding:10px 12px;border-top:1px solid var(--line)}
+#standings strong {color:var(--gold);min-width:54px}
+#remaining-players {font-size:var(--text-sm);color:var(--color-muted)}
 #over-overlay {z-index:26}
 .toast {bottom:20px;left:50%;transform:translate(-50%,10px);background:var(--color-paper);color:var(--flame);padding:var(--space-sm) var(--space-lg);box-shadow:var(--shadow-deep);border-radius:12px;max-width:94%;z-index:80;opacity:0;pointer-events:none;transition:opacity .15s,transform .15s}
 .toast.is-show {opacity:1;transform:translate(-50%,0)}

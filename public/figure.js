@@ -243,12 +243,12 @@ export function createFigure(id, first=false) {
     const windup=smooth(p*3.4)-smooth((p-.28)*5);
     const toss=smooth((p-.28)*4.6)*smooth((1-p)*2.4);
     const N=n=>side+n;
-    const hold=holdOf(id,s), facing=v=>V(v[0]*s,v[1],v[2]);
+    const hold=state.finished ? HOLD.table : holdOf(id,s), facing=v=>V(v[0]*s,v[1],v[2]);
     const wrist=cardAnchor.position.clone();
-    if (first) wrist.add(V(s*(.29-.05*closeGrip),-.08,0));
+    if (first && !state.finished) wrist.add(V(s*(.29-.05*closeGrip),-.08,0));
     else if (hold===HOLD.table) {
       // The supporting hand rests on the wood and doesn't drift with the fan.
-      wrist.set(-.26,.824,.51);
+      wrist.set(s*.26,.824,.51);
     } else wrist.add(facing(hold.w).applyEuler(cardAnchor.rotation));
     if (motion) wrist.lerp(V(s*(first?.217:.33),first?1.2:1.25,first?.64:.36),motion);
     wrist.z+=-.13*windup+(first?.12:.25)*toss;
@@ -270,7 +270,7 @@ export function createFigure(id, first=false) {
     // f runs along the fingers, i from the little finger to the index finger.
     const rest=basis(pose.dir(N('Hand'),N('HandMiddle1')),pose.dir(N('HandPinky1'),N('HandIndex1'))).invert();
     let f=first ? V(-s*.78,.43,.51) : V(), i=V(s*.48,.87,0);
-    if (!first) { f=facing(hold.f); i=facing(hold.i); if (hold.thumb) { f.applyEuler(cardAnchor.rotation); i.applyEuler(cardAnchor.rotation); } }
+    if (!first || state.finished) { f=facing(hold.f); i=facing(hold.i); if (hold.thumb) { f.applyEuler(cardAnchor.rotation); i.applyEuler(cardAnchor.rotation); } }
     let turn=basis(f,i);
     if (toss || windup) {
       turn.slerp(basis(V(-s*.2,.95,-.3),V(s*.95,.2,0)),windup*.7);

@@ -115,7 +115,9 @@ function rankLabel(rank) {
  *    deckSize      : 52 | 104
  *    maxCardsPerPlay: 4 | 8 (number of cards of one rank)
  *    started       : bool   (false = still in lobby)
- *    finished      : bool   (true once someone has won)
+ *    finished      : bool   (no more places to award)
+ *    standings     : confirmed finishes in order, retained if a seat leaves
+ *    turnSeconds   : seconds per turn, 0 for untimed play
  *    winnerName    : string | null
  *
  *    players: [{
@@ -144,6 +146,7 @@ function rankLabel(rank) {
  * ===========================================================================*/
 
 const rooms = {};
+const TURN_SECONDS = [0, 10, 15, 20, 30, 45, 60];
 
 function generateRoomId() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no easily-confused chars
@@ -209,11 +212,38 @@ function nextActiveIndex(room, fromIndex) {
  *  hidden information stays hidden. Public ids are UIDs (stable), so the client
  *  can reliably recognise "me" even across a reconnect.
  * ===========================================================================*/
+function currentPlayer(room) {
+  if (!room.started || room.finished || room.practicePaused) return null;
+  // A connected player awaiting a challenge still counts as a competitor.
+  if (room.players.filter(p => p.connected && !p.finished).length < 2) return null;
+  const player = room.players[room.turnIndex];
+  return player?.connected && !player.finished && player.hand.length ? player : null;
+}
+
+function stopClock(room) {
+  clearTimeout(room.clock?.handle);
+  room.clock = null;
+}
+
+function syncClock(room, player) {
+  if (!player || !room.turnSeconds) return stopClock(room);
+  // Rejoining, host changes and seat removal must not extend the same turn.
+  if (room.clock?.uid === player.uid) return;
+  stopClock(room);
+  const delay = room.turnSeconds * 1000;
+  const clock = { uid: player.uid, deadline: Date.now() + delay };
+  room.clock = clock;
+  clock.handle = setTimeout(() => {
+    if (room.clock === clock && currentPlayer(room) === player) passTurn(room, player, true);
+  }, delay);
+  clock.handle.unref();
+}
+
 function emitState(room) {
-  const currentTurnUid =
-    room.started && !room.finished && room.players[room.turnIndex]
-      ? room.players[room.turnIndex].uid
-      : null;
+  const current = currentPlayer(room);
+  syncClock(room, current);
+  const currentTurnUid = current?.uid ?? null;
+  const serverTime = Date.now();
 
   const publicPlayers = room.players.map((p) => ({
     id: p.uid,
@@ -233,6 +263,7 @@ function emitState(room) {
         playerName: room.lastPlay.playerName,
         count: room.lastPlay.count,
         claimedRank: room.lastPlay.claimedRank, // declared rank IS public
+        challengeable: !getPlayerByUid(room, room.lastPlay.playerUid)?.finished,
         // NOTE: we intentionally omit `cards` — those are face-down.
       }
     : null;
@@ -245,6 +276,10 @@ function emitState(room) {
       phase: room.started ? 'game' : 'lobby',
       finished: room.finished,
       winnerName: room.winnerName || null,
+      standings: room.standings,
+      turnSeconds: room.turnSeconds,
+      turnDeadline: room.clock?.deadline ?? null,
+      serverTime,
       deckSize: room.deckSize,
       maxCardsPerPlay: room.maxCardsPerPlay,
       hostId: room.hostUid,
@@ -284,7 +319,11 @@ function dealCards(room) {
 
 function startGame(room) {
   dealCards(room);
-  for (const player of room.players) player.anger = 0;
+  for (const player of room.players) {
+    player.anger = 0;
+    player.finished = false;
+  }
+  room.standings = [];
   room.started = true;
   room.finished = false;
   room.winnerName = null;
@@ -298,36 +337,52 @@ function startGame(room) {
   emitState(room);
 }
 
-// Declare a winner and end the game. (Brief: "be the first to reach 0 cards".)
-function endGame(room, winner) {
-  winner.finished = true;
+function finishIfReady(room) {
+  // Away seats can still come back. A removal before anyone places must
+  // also preserve the existing two-player game.
+  if (!room.standings.length || room.players.filter(p => !p.finished).length > 2) return false;
   room.finished = true;
-  room.winnerName = winner.name;
-  log(room, `🏆 ${winner.name} played their last card and WINS the game!`);
   emitState(room);
-  io.to(room.id).emit('gameOver', { winnerName: winner.name });
+  io.to(room.id).emit('gameOver', { winnerName: room.winnerName, standings: room.standings });
+  return true;
 }
 
-/* -----------------------------------------------------------------------------
- *  CHALLENGE WINDOW / PENDING-WIN CONFIRMATION
- * -----------------------------------------------------------------------------
- *  A player who empties their hand has NOT necessarily won yet: the next player
- *  may still Call Bluff on that final play. We mark `lastPlay.emptiedHand` and
- *  only confirm the win once the next player declines to challenge (i.e. they
- *  Play or Pass instead of calling a *successful* bluff). The current player is
- *  always exactly the one player allowed to challenge `lastPlay`, so if they do
- *  anything other than catch a lie, the empty-handed player is safe and wins.
- *  Returns true if the game ended here.
- * ---------------------------------------------------------------------------*/
-function confirmPendingWinIfAny(room) {
-  if (room.lastPlay && room.lastPlay.emptiedHand) {
-    const winner = getPlayerByUid(room, room.lastPlay.playerUid);
-    if (winner && winner.hand.length === 0) {
-      endGame(room, winner);
-      return true;
+// Only the next player can challenge a final hand. A pass, a valid play,
+// or a failed challenge makes the place permanent.
+function confirmFinish(room) {
+  if (!room.lastPlay?.emptiedHand) return false;
+  const player = getPlayerByUid(room, room.lastPlay.playerUid);
+  if (!player || player.finished || player.hand.length) return false;
+  player.finished = true;
+  room.standings.push({ id: player.uid, name: player.name, character: player.character });
+  room.winnerName = room.standings[0].name;
+  const message = `${player.name} finished in place #${room.standings.length}.`;
+  log(room, message);
+  notify(room, message);
+  return finishIfReady(room);
+}
+
+function passTurn(room, player, timedOut = false) {
+  stopClock(room);
+  log(room, timedOut ? `${player.name} ran out of time and passed.` : `${player.name} passed.`);
+  if (timedOut) notify(room, `${player.name} ran out of time and passed.`);
+  if (confirmFinish(room)) return;
+  if (room.lastPlay) {
+    room.passesInARow++;
+    // A placed player is no longer in the rotation. Every remaining
+    // player gets a chance to play on that claim before the pile clears.
+    const active = activePlayers(room);
+    const others = active.filter(p => p.uid !== room.lastPlay.playerUid);
+    if (room.passesInARow >= others.length) {
+      const pileSize = room.pile.length;
+      startNewRound(room, room.players.findIndex(p => p.uid === room.lastPlay.playerUid));
+      log(room, `Everyone passed. The pile of ${pileSize} card(s) is cleared. ${room.players[room.turnIndex].name} starts a new round.`);
+      return emitState(room);
     }
   }
-  return false;
+  // An expired opening turn simply hands the lead on without playing a card.
+  room.turnIndex = nextActiveIndex(room, room.turnIndex);
+  emitState(room);
 }
 
 // Clear the centre pile and hand the lead to `leaderIndex` for a fresh round.
@@ -385,7 +440,18 @@ io.on('connection', (socket) => {
   socket.data.roomId = null;
 
   // Small helper to bail out with a toast-style error to just this socket.
-  const fail = (message) => socket.emit('errorMsg', { message });
+  const fail = (message) => { socket.emit('errorMsg', { message }); };
+
+  function actorOnTurn(room) {
+    if (!room?.started || room.finished) return fail('No active game.');
+    const player = getPlayerBySocket(room, socket.id);
+    if (!player || currentPlayer(room) !== player) return fail('It is not your turn.');
+    if (room.clock && Date.now() >= room.clock.deadline) {
+      passTurn(room, player, true);
+      return;
+    }
+    return player;
+  }
 
   /* ---- CREATE ROOM -------------------------------------------------------*/
   socket.on('createRoom', ({ username, deckSize, character }) => {
@@ -403,6 +469,8 @@ io.on('connection', (socket) => {
       started: false,
       finished: false,
       winnerName: null,
+      standings: [],
+      turnSeconds: 0,
       players: [
         newSeat(uid, socket.id, username, character),
       ],
@@ -437,6 +505,13 @@ io.on('connection', (socket) => {
     if (existing && !existing.connected) {
       existing.socketId = socket.id;
       existing.connected = true;
+      if (room.practicePaused === existing.uid) room.practicePaused = null;
+      if (room.started && !room.finished && !currentPlayer(room)) {
+        const turn = room.players[room.turnIndex];
+        if (!turn?.connected || turn.finished || !turn.hand.length) {
+          room.turnIndex = nextActiveIndex(room, room.turnIndex);
+        }
+      }
       socket.join(roomId);
       socket.data.roomId = roomId;
       socket.emit('roomJoined', { roomId, youUid: existing.uid });
@@ -489,6 +564,16 @@ io.on('connection', (socket) => {
     io.to(room.id).emit('gesture', { sender: player.uid, target: data.target, kind: data.kind });
   });
 
+  socket.on('setTurnTimer', seconds => {
+    const room = rooms[socket.data.roomId];
+    if (!room || getPlayerBySocket(room, socket.id)?.uid !== room.hostUid)
+      return fail('Only the host can set the timer.');
+    if (room.started) return fail('Set the timer before the game starts.');
+    if (!TURN_SECONDS.includes(seconds)) return fail('Invalid turn timer.');
+    room.turnSeconds = seconds;
+    emitState(room);
+  });
+
   /* ---- START GAME (host only) -------------------------------------------*/
   socket.on('startGame', () => {
     const room = rooms[socket.data.roomId];
@@ -505,10 +590,8 @@ io.on('connection', (socket) => {
   /* ---- PLAY CARDS --------------------------------------------------------*/
   socket.on('playCards', ({ indices, rank }) => {
     const room = rooms[socket.data.roomId];
-    if (!room || !room.started || room.finished) return fail('No active game.');
-    const player = getPlayerBySocket(room, socket.id);
-    if (!player) return fail('You are not in this game.');
-    if (room.players[room.turnIndex].uid !== player.uid) return fail('It is not your turn.');
+    const player = actorOnTurn(room);
+    if (!player) return;
 
     // ---- validate the selected card indices -----------------------------
     if (!Array.isArray(indices)) return fail('No cards selected.');
@@ -532,6 +615,8 @@ io.on('connection', (socket) => {
       claimedRank = room.currentRank;
     }
 
+    stopClock(room);
+    if (confirmFinish(room)) return;
     // ---- remove the chosen cards from the hand (splice high->low) --------
     const playedCards = [];
     unique
@@ -544,11 +629,6 @@ io.on('connection', (socket) => {
     room.pile.push(...playedCards);
     io.to(room.id).emit('throwCards', { playerId: player.uid, count: playedCards.length, anger: player.anger });
     const emptiedHand = player.hand.length === 0;
-
-    // Capture any PREVIOUS pending winner before we overwrite lastPlay. By
-    // choosing to play instead of catching a lie, this player lets the prior
-    // final play stand.
-    const prior = room.lastPlay && room.lastPlay.emptiedHand ? room.lastPlay : null;
 
     // Record this as the immediately-previous play (the only challengeable one).
     room.lastPlay = {
@@ -568,16 +648,6 @@ io.on('connection', (socket) => {
         : `${player.name} played ${playedCards.length} card(s) claiming ${rankLabel(claimedRank)}.`
     );
 
-    // A previous player had emptied their hand and we (their only challenger)
-    // chose to play rather than catch them -> they are now safe and win.
-    if (prior) {
-      const winner = getPlayerByUid(room, prior.playerUid);
-      if (winner && winner.hand.length === 0) {
-        endGame(room, winner);
-        return;
-      }
-    }
-
     // Otherwise advance the turn to the next active player.
     room.turnIndex = nextActiveIndex(room, room.turnIndex);
     emitState(room);
@@ -586,49 +656,25 @@ io.on('connection', (socket) => {
   /* ---- PASS --------------------------------------------------------------*/
   socket.on('pass', () => {
     const room = rooms[socket.data.roomId];
-    if (!room || !room.started || room.finished) return fail('No active game.');
-    const player = getPlayerBySocket(room, socket.id);
-    if (!player) return fail('You are not in this game.');
-    if (room.players[room.turnIndex].uid !== player.uid) return fail('It is not your turn.');
+    const player = actorOnTurn(room);
+    if (!player) return;
     // You cannot pass when leading — there is nothing on the table to pass on.
     if (room.currentRank === null) return fail('You are leading — you must play a card.');
 
-    log(room, `${player.name} passed.`);
-
-    // Passing = declining to challenge the last play. If that last play emptied
-    // a hand, the player is now safe and wins.
-    if (confirmPendingWinIfAny(room)) return;
-
-    room.passesInARow++;
-
-    // ROUND-CLEAR RULE: once every other active player has passed in a row, the
-    // last player who actually played gets the pile cleared and leads anew.
-    const active = activePlayers(room).length;
-    if (room.passesInARow >= active - 1 && room.lastPlay) {
-      const pileSize = room.pile.length;
-      const leaderIdx = room.players.findIndex((p) => p.uid === room.lastPlay.playerUid);
-      const leaderName = room.lastPlay.playerName;
-      startNewRound(room, leaderIdx);
-      log(room, `Everyone passed. The pile of ${pileSize} card(s) is cleared. ${leaderName} starts a new round.`);
-      emitState(room);
-      return;
-    }
-
-    room.turnIndex = nextActiveIndex(room, room.turnIndex);
-    emitState(room);
+    passTurn(room, player);
   });
 
   /* ---- CALL BLUFF --------------------------------------------------------*/
   socket.on('callBluff', () => {
     const room = rooms[socket.data.roomId];
-    if (!room || !room.started || room.finished) return fail('No active game.');
-    const challenger = getPlayerBySocket(room, socket.id);
-    if (!challenger) return fail('You are not in this game.');
-    if (room.players[room.turnIndex].uid !== challenger.uid) return fail('It is not your turn.');
+    const challenger = actorOnTurn(room);
+    if (!challenger) return;
     if (!room.lastPlay) return fail('There is nothing to doubt yet.');
     if (room.lastPlay.playerUid === challenger.uid) return fail('You cannot doubt your own play.');
 
     const accused = getPlayerByUid(room, room.lastPlay.playerUid);
+    if (accused.finished) return fail('That final play has already been accepted.');
+    stopClock(room);
     const claimedRank = room.lastPlay.claimedRank;
     const revealed = room.lastPlay.cards; // these get flipped face-up for all
     const pileSize = room.pile.length;
@@ -662,7 +708,7 @@ io.on('connection', (socket) => {
       nextLeaderIdx = room.players.findIndex((p) => p.uid === accused.uid);
       log(
         room,
-        `${challenger.name} called Bluff on ${accused.name} — but it was the truth! ${challenger.name} picks up ${pileSize} card(s). ${accused.name} starts a new round.`
+        `${challenger.name} called Bluff on ${accused.name} — but it was the truth! ${challenger.name} picks up ${pileSize} card(s).`
       );
     }
 
@@ -698,17 +744,8 @@ io.on('connection', (socket) => {
       });
     }
 
-    // Special case: the accused told the TRUTH with their final cards and had
-    // emptied their hand -> the doubt failed and they win immediately.
-    if (!wasBluff && accusedHadEmptied && accused.hand.length === 0) {
-      room.pile = [];
-      room.currentRank = null;
-      room.lastPlay = null;
-      endGame(room, accused);
-      return;
-    }
-
-    // Clear the table and hand the lead to the correct player.
+    room.pile = [];
+    if (!wasBluff && accusedHadEmptied && confirmFinish(room)) return;
     startNewRound(room, nextLeaderIdx);
     emitState(room);
   });
@@ -722,6 +759,7 @@ io.on('connection', (socket) => {
     room.started = false;
     room.finished = false;
     room.winnerName = null;
+    room.standings = [];
     room.pile = [];
     room.currentRank = null;
     room.lastPlay = null;
@@ -748,6 +786,7 @@ io.on('connection', (socket) => {
   socket.on('removePlayer', ({ uid }) => {
     const room = rooms[socket.data.roomId];
     if (!room) return fail('Room not found.');
+    if (room.finished) return fail('The match is over.');
     const me = getPlayerBySocket(room, socket.id);
     if (!me || me.uid !== room.hostUid) return fail('Only the host can remove players.');
     const target = getPlayerByUid(room, uid);
@@ -766,6 +805,7 @@ io.on('connection', (socket) => {
 
     // If the game is over / not enough players remain, fall back to the lobby.
     if (!room.started) return emitState(room);
+    if (finishIfReady(room)) return;
     if (room.players.length < 2) {
       room.started = false;
       room.finished = false;
@@ -833,7 +873,9 @@ io.on('connection', (socket) => {
     notify(room, `${player.name} left the table. They can rejoin with the same name.`);
 
     // A solo preview has no other human to take the turn or host controls.
-    if (!socket.data.practiceHost) {
+    if (socket.data.practiceHost) {
+      room.practicePaused = player.uid;
+    } else {
       if (room.players[room.turnIndex]?.uid === player.uid) {
         const nxt = nextActiveIndex(room, room.turnIndex);
         if (nxt >= 0) room.turnIndex = nxt;
@@ -843,10 +885,11 @@ io.on('connection', (socket) => {
 
     // If everyone has dropped, retire the room; otherwise note any pause.
     if (room.players.every((p) => !p.connected)) {
+      stopClock(room);
       delete rooms[room.id];
       return;
     }
-    if (room.players.filter((p) => p.connected).length < 2) {
+    if (!room.finished && room.players.filter((p) => p.connected && !p.finished).length < 2) {
       log(room, 'Not enough connected players — the game is paused until someone returns.');
       notify(room, 'Game paused — waiting for players to return.');
     }

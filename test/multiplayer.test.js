@@ -126,4 +126,166 @@ test('multiplayer table', { timeout: 15000 }, async t => {
       assert.equal(continued.phase, 'game');
     });
   }
+
+  async function table(t, count) {
+    const seats = [];
+    t.after(() => seats.forEach(s => s.disconnect()));
+    function connect() {
+      return io(url, { transports: ['websocket'], forceNew: true, reconnection: false });
+    }
+    async function send(index, event, payload) {
+      const states = Promise.all(seats.map(s => next(s, 'gameState')));
+      seats[index].emit(event, payload);
+      return states;
+    }
+    async function reject(index, event, payload, pattern) {
+      const error = next(seats[index], 'errorMsg');
+      seats[index].emit(event, payload);
+      assert.match((await error).message, pattern);
+    }
+    seats.push(connect());
+    const [{ roomId }] = await send(0, 'createRoom', { username: 'P0' });
+    for (let i = 1; i < count; i++) {
+      seats.push(connect());
+      await send(i, 'joinRoom', { username: 'P' + i, roomId });
+    }
+    const play = (i, n, rank = 'A') => send(i, 'playCards', { indices: Array.from({ length: n }, (_, j) => j), rank });
+    return { seats, send, reject, play, roomId, connect };
+  }
+
+  await t.test('timer is host-only, skips an idle lead, clears passed piles and stops in the lobby', async t => {
+    const { seats, send, reject, play } = await table(t, 3);
+    await reject(1, 'setTurnTimer', 10, /host/);
+    await reject(0, 'setTurnTimer', -5, /Invalid/);
+    const [lobby] = await send(0, 'setTurnTimer', 10);
+    assert.equal(lobby.turnSeconds, 10);
+    assert.equal(lobby.turnDeadline, null);
+    // Capture only the game's 10-second callbacks, leaving the live sockets alone.
+    const timers = [];
+    const schedule = global.setTimeout;
+    t.mock.method(global, 'setTimeout', (fn, delay, ...args) => {
+      if (delay === 10000) timers.push(fn);
+      return schedule(fn, delay, ...args);
+    });
+    async function expire() {
+      const states = Promise.all(seats.map(s => next(s, 'gameState')));
+      timers.at(-1)();
+      return states;
+    }
+    const [a,b,c] = await send(0, 'startGame');
+    assert.ok(a.turnDeadline > a.serverTime);
+    assert.equal(a.turnDeadline, c.turnDeadline);
+    await reject(0, 'setTurnTimer', 20, /before/);
+    await reject(0, 'pass', undefined, /leading/);
+    const stale = timers.at(-1);
+    const [skipped] = await expire();
+    assert.equal(skipped.currentTurnId, b.you.id);
+    assert.equal(skipped.leading, true);
+    assert.deepEqual(skipped.you.hand, a.you.hand);
+    stale();
+    await play(1, 1);
+    const [passed] = await expire();
+    assert.equal(passed.currentTurnId, a.you.id);
+    assert.equal(passed.pileCount, 1);
+    const [cleared] = await expire();
+    assert.equal(cleared.pileCount, 0);
+    assert.equal(cleared.currentTurnId, b.you.id);
+    const [reset] = await send(0, 'backToLobby');
+    assert.equal(reset.turnDeadline, null);
+    assert.equal(reset.turnSeconds, 10);
+    await send(0, 'startGame');
+    for (let round = 0; round < 4; round++)
+      for (let i = 0; i < 3; i++) await play(i, 4);
+    await play(0, 2);
+    const [finish] = await expire();
+    assert.equal(finish.finished, true);
+    assert.equal(finish.turnDeadline, null);
+    assert.equal(finish.standings[0].id, a.you.id);
+  });
+
+  await t.test('a seat change preserves the deadline, a pause stops it, and returning restarts it', async t => {
+    const { send, seats, connect, roomId } = await table(t, 3);
+    await send(0, 'setTurnTimer', 30);
+    const [start] = await send(0, 'startGame');
+    async function drop() {
+      const leaving = seats.pop();
+      const update = Promise.all(seats.map(s => next(s, 'gameState')));
+      leaving.disconnect();
+      return (await update)[0];
+    }
+    assert.equal((await drop()).turnDeadline, start.turnDeadline);
+    const paused = await drop();
+    assert.equal(paused.turnDeadline, null);
+    assert.equal(paused.currentTurnId, null);
+    seats.push(connect());
+    const [resumed] = await send(1, 'joinRoom', { username: 'P1', roomId });
+    assert.equal(resumed.currentTurnId, start.you.id);
+    assert.ok(resumed.turnDeadline > resumed.serverTime);
+    const [continued] = await send(0, 'removePlayer', { uid: start.players[2].id });
+    assert.equal(continued.turnDeadline, resumed.turnDeadline);
+    assert.equal(continued.finished, false);
+  });
+
+  await t.test('five players earn three places, then reset for the next deal', async t => {
+    const { seats, send, reject, play, roomId, connect } = await table(t, 5);
+    const [start] = await send(0, 'startGame');
+    assert.equal(start.turnDeadline, null);
+    for (let round = 0; round < 2; round++)
+      for (let i = 0; i < 5; i++) await play(i, 4);
+    const [pending] = await play(0, 3);
+    assert.deepEqual(pending.standings, []);
+    await reject(1, 'playCards', { indices: [], rank: 'A' }, /between/);
+    const [first] = await play(1, 3);
+    assert.deepEqual(first.standings.map(p => p.name), ['P0']);
+    assert.equal(first.finished, false);
+    assert.equal(first.players[0].finished, true);
+    await reject(0, 'pass', undefined, /turn/);
+    const [second] = await send(2, 'pass');
+    assert.deepEqual(second.standings.map(p => p.name), ['P0', 'P1']);
+    assert.equal(second.lastPlay.challengeable, false);
+    await reject(3, 'callBluff', undefined, /accepted/);
+    await send(3, 'pass');
+    const [fresh] = await send(4, 'pass');
+    assert.equal(fresh.currentTurnId, fresh.players[2].id);
+    assert.equal(fresh.leading, true);
+    await play(2, 2);
+    const over = next(seats[0], 'gameOver');
+    const [final] = await send(3, 'pass');
+    assert.equal(final.finished, true);
+    assert.equal(final.currentTurnId, null);
+    assert.equal(final.winnerName, 'P0');
+    assert.deepEqual(final.standings.map(p => p.name), ['P0','P1','P2']);
+    assert.deepEqual((await over).standings, final.standings);
+    assert.ok(final.standings.every(p => !('hand' in p)));
+    const away = Promise.all(seats.slice(0,4).map(s => next(s, 'gameState')));
+    seats.pop().disconnect();
+    await away;
+    seats.push(connect());
+    const resumed = await send(4, 'joinRoom', { username: 'P4', roomId });
+    assert.deepEqual(resumed[4].standings, final.standings);
+    const [lobby] = await send(0, 'backToLobby');
+    assert.deepEqual(lobby.standings, []);
+    assert.ok(lobby.players.every(p => !p.finished));
+  });
+
+  await t.test('a challenged final card earns a place only when honest', async t => {
+    const { send, play } = await table(t, 4);
+    await send(0, 'startGame');
+    let states;
+    // Leave one card each and clear the pile so the leader chooses a rank.
+    for (let round = 0; round < 3; round++)
+      for (let i = 0; i < 4; i++) await play(i, 4);
+    for (let i = 0; i < 3; i++) states = await send(i, 'pass');
+    const rank = states[3].you.hand[0].rank;
+    await play(3, 1, rank === 'K' ? 'Q' : 'K');
+    const [caught] = await send(0, 'callBluff');
+    assert.equal(caught.players[3].cardCount, 1);
+    assert.deepEqual(caught.standings, []);
+    await play(0, 1, caught.you.hand[0].rank);
+    const [honest] = await send(1, 'callBluff');
+    assert.equal(honest.standings[0].name, 'P0');
+    assert.equal(honest.players[1].cardCount, 2);
+    assert.equal(honest.currentTurnId, honest.players[1].id);
+    assert.equal(honest.finished, false);
+  });
 });

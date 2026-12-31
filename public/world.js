@@ -266,7 +266,7 @@ function createTable(renderer) {
     const recoil=upset && !reduced.matches ? sin(Math.min(PI,(time-mood.start)*4)) : 0;
     const lean=player.isTurn ? .062 : sin(phase*.52)*.009-.015;
     rig.lean=lerp(rig.lean,rig.mine?0:lean-recoil*.20,ease);
-    body.userData.update(t,{anger:player.anger,turn:player.isTurn,gesture,progress,throwProgress,lean:rig.lean,face:emotion,camera,closeGrip:clamp((camera.fov-65)/24,0,1)*(1-pitch)});
+    body.userData.update(t,{anger:player.anger,turn:player.isTurn,finished:player.finished,gesture,progress,throwProgress,lean:rig.lean,face:emotion,camera,closeGrip:clamp((camera.fov-65)/24,0,1)*(1-pitch)});
     if (rig.firstPerson) return;
     const period=10.8+1.7*cos(player.character*1.72);
     const cycle=phase % period;

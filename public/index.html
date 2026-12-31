@@ -96,8 +96,19 @@
       <div class="lobby-meta">
         <strong id="lobby-deck">52 cards</strong>
         <span><span id="lobby-count">1</span>/6 seated</span>
-        <span>3 to 6 to start</span>
+        <label class="timer-setting">Turn timer
+          <select id="turn-seconds" aria-describedby="timer-note">
+            <option value="0">Off</option>
+            <option value="10">10 seconds</option>
+            <option value="15">15 seconds</option>
+            <option value="20">20 seconds</option>
+            <option value="30">30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">60 seconds</option>
+          </select>
+        </label>
       </div>
+      <p id="timer-note" hidden>Your turn passes automatically when time runs out, even if you’re leading.</p>
       <button type="button" id="change-character" class="btn btn--small">Change character</button>
       <div id="lobby-characters" class="characters" hidden></div>
       <div class="lobby-actions">
@@ -140,7 +151,9 @@
           <div class="claim" id="claim">
             <span class="claim__label" id="claim-label">No round in play</span>
           </div>
-          <p class="turn-banner" id="turn-banner" aria-live="polite"></p>
+          <div class="turn-banner"><span id="turn-banner" aria-live="polite"></span>
+            <span class="turn-clock" id="turn-clock" role="timer" hidden></span>
+          </div>
           </div>
         </div>
       </section>
@@ -152,7 +165,7 @@
           <span id="my-face"></span>
           <div class="my-info">
           <span class="me__name" id="me-name">You</span>
-          <span class="me__count mono"><span id="me-cardcount">0</span> cards</span>
+          <span class="me__count mono" id="me-cardcount">0 cards</span>
           <div id="my-anger"></div></div>
           <span class="selected-pill" id="selected-pill" hidden>0 selected</span>
         </div>
@@ -168,6 +181,7 @@
 
         </div>
         <div class="hand" id="hand"><!-- own cards injected --></div>
+        <p id="spectating" role="status" hidden></p>
 
         <div class="controls">
           <label class="rank-select">
@@ -225,7 +239,7 @@
         <div class="pickup__cards" id="pickup-bottom"></div>
       </div>
 
-      <p class="pickup__note">These cards are now in your hand. Close when you’re ready.</p>
+      <p class="pickup__note">These cards are now in your hand. <span id="pickup-clock"></span></p>
     </div>
   </div>
 
@@ -234,7 +248,9 @@
     <div class="gameover">
       <div class="trophy" id="winner-face"></div>
       <h2 class="gameover__name" id="over-name"></h2>
-      <p class="gameover__sub">emptied their hand and takes the table.</p>
+      <p class="gameover__sub">wins the match</p>
+      <ol id="standings" aria-label="Finishing order"></ol>
+      <p id="remaining-players"></p>
       <button type="button" class="btn btn--brass" id="btn-again" hidden>Back to lobby (host)</button>
       <p class="gameover__wait" id="over-wait">Waiting for the host…</p>
     </div>
